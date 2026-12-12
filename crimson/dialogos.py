@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QDialog, QTabWidget, QFrame, QMessageBox,
     QLineEdit, QFileDialog, QPlainTextEdit, QListWidget, QDialogButtonBox
 )
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QCursor
 
 from crimson import TITULO_JANELA
@@ -45,7 +45,9 @@ def caixa_mensagem(pai, icone, titulo, texto, botoes=QMessageBox.StandardButton.
         botao_nao.setText(DICIONARIO_IDIOMAS["btn_nao"][estado.idioma_atual])
 
     caixa.exec()
-    return caixa.standardButton(caixa.clickedButton())
+    resposta = caixa.standardButton(caixa.clickedButton())
+    caixa.deleteLater()  # Depois de fechado, apaga o pop-up da memória
+    return resposta
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Vidro dos Temas Star Hunter e Komoki (compartilhado pelas janelas de Fila, Plataformas e Configurações) ---
@@ -261,7 +263,9 @@ class DialogoSequencial(QDialog):
         botoes.rejected.connect(janela.reject)
         layout.addWidget(botoes)
 
-        return janela.exec() == QDialog.DialogCode.Accepted
+        confirmado = janela.exec() == QDialog.DialogCode.Accepted
+        janela.deleteLater()  # Depois de fechado, apaga o pop-up da memória
+        return confirmado
 
     def paintEvent(self, event):
         # Nos temas de vidro, o fundo da janela é a cena do tema (parada), e os painéis de vidro ficam por cima
@@ -498,18 +502,59 @@ class DialogoConfiguracoes(QDialog):
         super().__init__(parent_window)
         self.janela_mae = parent_window
         self.setModal(True)
-        self.setMinimumSize(450, 500)
+        self._ja_exibida = False  # Vira True na primeira vez que a janela aparece (ver showEvent)
         self.construir_ui()
         self.atualizar_textos_e_tema()
         self.ajustar_tamanho()
 
+    def area_livre_tela(self):
+        # Espaço livre da tela onde a janela está (sem a barra de tarefas), descontando uma folga para a barra de título
+        tela = (self.screen() or self.janela_mae.screen()).availableGeometry()
+        return QSize(tela.width() - 20, tela.height() - 60)
+
     def ajustar_tamanho(self):
 
         # A janela abre com 450 x 500, mas idiomas de textos longos (ex: malaiala) precisam de mais espaço
-        # Como o setMinimumSize acima substitui o mínimo calculado pelo layout, o Qt não alarga a janela sozinho
-        # Aqui ela cresce só o necessário para o conteúdo caber (nunca diminui, para respeitar quem esticou a janela)
+        # Aqui ela cresce só o necessário para o conteúdo caber (nunca diminui, para respeitar quem esticou a janela),
+        # mas nunca passa do espaço livre da tela, para não abrir com uma parte para fora dela
+        # O ensurePolished aplica o estilo (fontes, espaçamentos) antes de medir, para a medida sair certa
+        self.ensurePolished()
+        # Depois de trocar o idioma, os textos novos mudam o tamanho das abas: cada layout é recalculado
+        # (de dentro para fora) antes de medir a janela
+        for filho in reversed(self.abas.findChildren(QWidget)):
+            if filho.layout():
+                filho.layout().activate()
         self.layout().activate()
-        self.resize(self.size().expandedTo(self.minimumSizeHint()))
+        limite = self.area_livre_tela()
+        self.setMinimumSize(QSize(450, 500).boundedTo(limite))
+        self.resize(self.size().expandedTo(self.minimumSizeHint()).boundedTo(limite))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+
+        # Só na primeira vez que a janela aparece (minimizar e restaurar não mexe no tamanho escolhido pelo usuário)
+        # No Windows, a escala da tela e as fontes só são aplicadas por completo quando a janela aparece,
+        # então a medida feita no __init__ pode sair pequena, aqui meço de novo logo depois de ela ser exibida
+        # (o 0 faz o Qt rodar o ajuste assim que terminar de mostrar a janela)
+        if not self._ja_exibida:
+            self._ja_exibida = True
+            # O 'self' no meio cancela o ajuste se a janela for fechada (e apagada) antes dele rodar
+            QTimer.singleShot(0, self, self.ajustar_e_centralizar)
+
+    def ajustar_e_centralizar(self):
+
+        # Se a janela cresceu depois de aparecer, ela cresceu só para a direita e para baixo:
+        # aqui ela volta para o centro da janela principal, sem sair da área livre da tela
+        tamanho_antes = self.size()
+        self.ajustar_tamanho()
+        if self.size() == tamanho_antes:
+            return
+        tela = (self.screen() or self.janela_mae.screen()).availableGeometry()
+        area = self.frameGeometry()
+        area.moveCenter(self.janela_mae.frameGeometry().center())
+        area.moveLeft(max(tela.left(), min(area.left(), tela.right() - area.width())))
+        area.moveTop(max(tela.top(), min(area.top(), tela.bottom() - area.height())))
+        self.move(area.topLeft())
 
     def construir_ui(self):
         layout_principal = QVBoxLayout(self)

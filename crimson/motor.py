@@ -10,8 +10,66 @@ import shutil       # Usado para limpeza segura de pastas temporárias e localiz
 import subprocess   # Usado para executar comandos do sistema (como atualizar o yt-dlp ou finalizar processos)
 import time         # Usado para saber a idade dos arquivos que sobraram na pasta temporária
 import re           # Expressões regulares, são bem úteis para manipular, localizar e filtrar strings
+import random       # Sorteia a duração da pausa longa entre os vídeos da playlist
 
 from crimson.config import SISTEMA, lib_dir, temp_dir, registrar_erro
+
+# --- Controle de várias janelas do Crimson abertas ao mesmo Tempo ---
+# Cada janela aberta segura uma "trava" num arquivo próprio da pasta 'Lib/instancias' enquanto estiver aberta
+# O sistema solta a trava sozinho quando a janela fecha (mesmo se ela travar ou o PC desligar)
+pasta_travas = os.path.join(lib_dir, 'instancias')
+
+def travar_arquivo(arquivo):
+
+    # Tenta travar o arquivo sem esperar, devolve True se conseguiu (False = outra janela já segura a trava)
+    try:
+        if SISTEMA == 'Windows':
+            import msvcrt
+            arquivo.seek(0)
+            msvcrt.locking(arquivo.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(arquivo.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+def outra_instancia_aberta(caminho_proprio):
+
+    # Testa a trava de cada janela registrada: se alguma ainda estiver segura, há outra janela do Crimson aberta
+    # Os arquivos de janelas que já fecharam ficam livres, e são apagados aqui (o desta janela é pulado)
+    ha_outra = False
+    for caminho in glob.glob(os.path.join(glob.escape(pasta_travas), '*.lock')):
+        if os.path.abspath(caminho) == os.path.abspath(caminho_proprio):
+            continue
+        try:
+            with open(caminho, 'a+') as arquivo:
+                livre = travar_arquivo(arquivo)  # Ao sair do 'with', o arquivo fecha e a trava de teste é solta
+        except OSError:
+            livre = False  # No Windows, o arquivo travado por outra janela pode nem abrir
+        if livre:
+            try:
+                os.remove(caminho)
+            except OSError:
+                pass
+        else:
+            ha_outra = True
+    return ha_outra
+
+# Se algo der errado aqui (ex: pasta sem permissão), o Crimson segue como antes, como se fosse a única janela
+trava_desta_janela = None
+try:
+    os.makedirs(pasta_travas, exist_ok=True)
+    # Primeiro esta janela segura a própria trava, e só depois olha as outras: assim, se duas janelas abrirem
+    # no mesmo instante, cada uma já enxerga a trava da outra
+    # A trava fica aberta enquanto o Crimson estiver rodando (o nome usa o PID e a hora, para ser único)
+    caminho_trava = os.path.join(pasta_travas, f"{os.getpid()}_{int(time.time() * 1000)}.lock")
+    trava_desta_janela = open(caminho_trava, 'a+')
+    travar_arquivo(trava_desta_janela)
+    HA_OUTRA_INSTANCIA = outra_instancia_aberta(caminho_trava)
+except Exception as erro_trava:
+    registrar_erro("trava_instancias", erro_trava)
+    HA_OUTRA_INSTANCIA = False
 
 # --- Injeção de Dependência Modular com Autorrecuperação ---
 # Procura se o motor do yt-dlp já foi baixado na pasta Lib
@@ -20,8 +78,9 @@ path_yt_dlp = os.path.join(lib_dir, 'yt-dlp-master')
 
 # Atualização baixada na execução anterior: ela fica guardada em 'yt-dlp-novo' e só entra no lugar agora,
 # antes do import, para nunca apagar arquivos de um motor que está em uso
+# Com outra janela do Crimson aberta, a troca espera: ela ainda está usando o motor atual
 path_yt_dlp_novo = os.path.join(lib_dir, 'yt-dlp-novo')
-if os.path.isfile(os.path.join(path_yt_dlp_novo, 'yt_dlp', '__init__.py')):
+if not HA_OUTRA_INSTANCIA and os.path.isfile(os.path.join(path_yt_dlp_novo, 'yt_dlp', '__init__.py')):
     try:
         shutil.rmtree(path_yt_dlp, ignore_errors=True)
         os.replace(path_yt_dlp_novo, path_yt_dlp)
@@ -43,7 +102,9 @@ except Exception as erro_import_ytdlp:
     for modulo_nome in list(sys.modules.keys()):
         if modulo_nome == "yt_dlp" or modulo_nome.startswith("yt_dlp."):
             sys.modules.pop(modulo_nome, None)
-    shutil.rmtree(path_yt_dlp, ignore_errors=True)
+    # Com outra janela do Crimson aberta, a pasta não é apagada (ela pode estar usando esse motor)
+    if not HA_OUTRA_INSTANCIA:
+        shutil.rmtree(path_yt_dlp, ignore_errors=True)
     import yt_dlp
 
 # Pasta raiz do projeto (um nível acima de 'crimson/'); dentro do .exe do PyInstaller é a pasta temporária do executável
@@ -58,6 +119,13 @@ if SISTEMA == 'Windows':
 else:
     binario_ffmpeg = shutil.which("ffmpeg")
     caminho_ffmpeg_dir = os.path.dirname(binario_ffmpeg) if binario_ffmpeg else '/usr/bin'
+
+# --- Runtime de JavaScript (Deno) ---
+# Algumas páginas de vídeo dependem de JavaScript para funcionar, e o yt-dlp precisa de um runtime para lê-las
+# O Deno é o runtime recomendado pelo yt-dlp. Ele roda o código isolado, sem acesso aos arquivos nem à internet
+nome_deno = 'deno.exe' if SISTEMA == 'Windows' else 'deno'
+caminho_deno_local = os.path.join(caminho_base, 'deno', nome_deno)
+binario_deno = caminho_deno_local if os.path.isfile(caminho_deno_local) else shutil.which('deno')
 
 # --- Limpeza Segura de Processos Filhos ---
 def encerrar_processos_filhos():
@@ -190,8 +258,14 @@ CATEGORIAS_ERRO = [
 def classificar_erro(mensagem):
 
     # Devolve a chave do dicionário de idiomas com a explicação amigável do erro (ou a genérica, se nenhuma bater)
-    texto = str(mensagem).lower()
-    
+    texto = str(mensagem)
+
+    # Tira do texto os links e a identificação do vídeo (ex: "[site] aB3drmXy9: "), que não explicam o erro
+    # e podem conter trechos que enganam a busca (um link com "premium" ou um código de vídeo com "drm")
+    texto = re.sub(r'https?://\S+', ' ', texto)
+    texto = re.sub(r'\[[^\]]+\]\s*[^\s:]+:', ' ', texto)
+    texto = texto.lower()
+
     for chave, trechos in CATEGORIAS_ERRO:
         if any(trecho in texto for trecho in trechos):
             return chave
@@ -269,6 +343,57 @@ class RegistradorPlaylist:
         print(mensagem)
         self.falhas.append(mensagem)
 
+class PausaEntreVideos:
+
+    """
+    Espaça os downloads seguidos para não sobrecarregar os servidores:
+    -> antes de cada vídeo (menos o primeiro), uma pausa aleatória de 2 a 5 segundos
+    -> a cada 15 vídeos, uma pausa maior, de 15 a 30 segundos
+    -> 'pausar_primeiro' pausa também antes do primeiro (usado nos links da fila depois do primeiro)
+    Ela entra no yt-dlp como 'match_filter', uma função que ele chama antes de baixar cada vídeo
+    Diferente da pausa do próprio yt-dlp, esta pode ser interrompida pelos botões Pausar e Cancelar
+    """
+
+    A_CADA = 15  # Quantos vídeos entre uma pausa longa e outra
+
+    def __init__(self, hook_progresso, molde_existente, pausar_primeiro=False):
+        self.hook_progresso = hook_progresso
+        self.molde_existente = molde_existente  # Função que diz onde ficariam os arquivos daquele vídeo na pasta temporária
+        self.pausar_primeiro = pausar_primeiro
+        self.vistos = set()  # Ids dos vídeos que já passaram por aqui
+        self.novos = 0       # Quantos vídeos realmente começaram a ser baixados agora
+
+    def __call__(self, info, *, incomplete):
+        # Enquanto o yt-dlp ainda lê a lista (incomplete=True), os dados do vídeo estão pela metade: só deixa seguir
+        if incomplete:
+            return None
+
+        # O yt-dlp pode consultar o filtro mais de uma vez para o mesmo vídeo, então cada vídeo (id) conta só uma vez
+        id_video = info.get('id')
+        if id_video in self.vistos:
+            return None
+        self.vistos.add(id_video)
+
+        # Vídeo que já tem arquivo na pasta temporária (download sendo retomado): segue sem pausa e fora da contagem
+        if glob.glob(self.molde_existente(info)):
+            return None
+
+        # Pausa longa antes do 16º, 31º, 46º... vídeo novo. Nos outros, a pausa curta
+        if self.novos > 0 and self.novos % self.A_CADA == 0:
+            self.esperar(15, 30, info)
+        elif self.novos > 0 or self.pausar_primeiro:
+            self.esperar(2, 5, info)
+        self.novos += 1
+        return None  # None = pode baixar este vídeo
+
+    def esperar(self, minimo, maximo, info):
+        fim = time.time() + random.uniform(minimo, maximo)
+        while time.time() < fim:
+            # Chama o "espião" do progresso aos poucos: ele atualiza a tela e, se o usuário pausar ou cancelar,
+            # interrompe a espera na hora
+            self.hook_progresso({'status': 'aguardando', 'info_dict': info})
+            time.sleep(0.25)
+
 # --- Conversão de Links do Vimeo ---
 # Desde 2026 o Vimeo exige login para ler a página comum do vídeo (vimeo.com/ID), e o yt-dlp falha com
 # "The web client only works when logged-in". Já o player embutido (player.vimeo.com/video/ID) funciona sem login
@@ -301,13 +426,22 @@ def converter_link_vimeo(url):
         link_player += f"?h={codigo_privado}"
     return link_player
 
-def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None):
+def espera_progressiva(n):
+
+    # Tempo de espera antes de tentar de novo depois de um erro (backoff exponencial)
+    # O yt-dlp chama esta função pelo nome do parâmetro (n=...), por isso ele precisa se chamar exatamente 'n'
+    # 'n' começa em 0: espera 1, 2, 4 e no máximo 8 segundos
+    # Assim as novas tentativas não saem todas de uma vez, dando tempo para a conexão ou o servidor se recuperarem
+    return min(2 ** n, 8)
+
+def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None, pausar_antes=False):
 
     """
     Baixa a mídia na pasta temporária e devolve uma LISTA de tuplas (caminho_do_arquivo, titulo)
     -> Vídeo único: lista com 1 item
     -> Playlist (com o switch ligado): um item para cada vídeo baixado
     'falhas' é uma lista opcional onde anoto os erros dos vídeos da playlist que não puderam ser baixados
+    'pausar_antes' faz uma pausa aleatória antes do download (usado nos links da fila depois do primeiro)
     """
 
     if falhas is None:
@@ -353,11 +487,42 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         # Otimização de rede por divisão de blocos e múltiplas conexões
         'concurrent_fragment_downloads': 5,  # Usa 5 conexões simultâneas para baixar os pedaços
         'http_chunk_size': 10485760,         # Divide em blocos de 10MB para download estável
+
+        # Se der erro, espera cada vez mais antes de tentar de novo (ver espera_progressiva)
+        # Vale para o download do arquivo, dos pedaços (fragmentos) e para a leitura da página do vídeo
+        'retry_sleep_functions': {
+            'http': espera_progressiva,
+            'fragment': espera_progressiva,
+            'extractor': espera_progressiva,
+        },
     }
+
+    # Avisa o yt-dlp exatamente onde está o Deno (sem ele, o yt-dlp procuraria só no PATH do sistema)
+    if binario_deno:
+        ydl_opts['js_runtimes'] = {'deno': {'path': binario_deno}}
+
+    # Os scripts que o Deno executa vêm do pacote 'yt-dlp-ejs', levado junto com o Crimson
+    # Quando o yt-dlp se atualiza sozinho, ele pode passar a exigir outra versão desses scripts, nesse caso,
+    # esta opção deixa o yt-dlp baixar a versão certa do repositório oficial dele (o arquivo é conferido pelo hash
+    # antes de ser usado e fica guardado no cache, então só é baixado uma vez por versão)
+    ydl_opts['remote_components'] = ['ejs:github']
+
+    # Intervalo entre downloads seguidos: espaça os pedidos para não sobrecarregar os servidores (veja 'PausaEntreVideos')
+    # Fica de fora do download único e do primeiro link da fila, para não atrasar o uso normal
+    if baixar_playlist:
+        # Na playlist, os arquivos de cada vídeo começam pelo número dele na lista (ex: "007 - ")
+        molde_existente = lambda info: os.path.join(glob.escape(pasta_playlist), f"{info.get('playlist_index') or 0:03d} - *")
+        ydl_opts['match_filter'] = PausaEntreVideos(hook_progresso, molde_existente)
+    elif pausar_antes:
+        molde_existente = lambda info: glob.escape(os.path.join(temp_dir, nome_temporario)) + ".*"
+        ydl_opts['match_filter'] = PausaEntreVideos(hook_progresso, molde_existente, pausar_primeiro=True)
 
     if baixar_playlist:
         # Guarda os erros dos vídeos pulados (ver RegistradorPlaylist)
         ydl_opts['logger'] = RegistradorPlaylist(falhas)
+        # Na playlist, o yt-dlp lê muitas páginas seguidas para descobrir os vídeos
+        # aqui ele espera meio segundo entre essas leituras (a primeira não espera)
+        ydl_opts['sleep_interval_requests'] = 0.5
     else:
         # O 'noplaylist' só vale para links que são vídeo E playlist ao mesmo tempo (ex: watch?v=...&list=...)
         # Num link que é só de playlist, o yt-dlp baixaria tudo; aqui limito ao primeiro vídeo

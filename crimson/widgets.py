@@ -58,7 +58,8 @@ class ComboBoxModerno(QComboBox):
         pen = QPen(cor_seta, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
         painter.setPen(pen)
 
-        cx = self.width() - 18
+        # A seta fica do lado oposto ao texto: à direita normalmente, e à esquerda nos idiomas da direita para a esquerda
+        cx = 18 if self.isRightToLeft() else self.width() - 18
         cy = self.height() / 2.0
 
         caminho = QPainterPath()
@@ -135,6 +136,11 @@ class BarraProgressoModerna(QProgressBar):
         w = float(self.width())
         h = float(self.height())
         raio = h / 2.0
+
+        # Nos idiomas da direita para a esquerda, a barra é desenhada espelhada (ela enche da direita para a esquerda)
+        if self.isRightToLeft():
+            painter.translate(w, 0)
+            painter.scale(-1, 1)
 
         # Caminho exato da cápsula do trilho com recuo para a borda
         ret_trilho = QRectF(1.0, 1.0, w - 2.0, h - 2.0)

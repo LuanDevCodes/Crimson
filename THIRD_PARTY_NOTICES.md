@@ -38,11 +38,17 @@ The full license texts are in the [`licenses/`](licenses) folder, which is also 
 | **curl_cffi** (bundles libcurl-impersonate) | MIT (+ bundled library licenses) | `licenses/curl_cffi-LICENSE.txt` | [github.com/lexiforest/curl_cffi](https://github.com/lexiforest/curl_cffi) |
 | **cffi** | MIT-0 | `licenses/cffi-LICENSE.txt` | [github.com/python-cffi/cffi](https://github.com/python-cffi/cffi) |
 | **pycparser** | BSD-3-Clause | `licenses/pycparser-LICENSE.txt` | [github.com/eliben/pycparser](https://github.com/eliben/pycparser) |
+| **CPython** (the Python interpreter embedded in the executables) | PSF-2.0 (Python Software Foundation License) | `licenses/Python-LICENSE.txt` | [github.com/python/cpython](https://github.com/python/cpython) |
+| **OpenSSL** (`libssl` / `libcrypto`, used by Python and Qt for HTTPS) | Apache-2.0 | `licenses/OpenSSL-LICENSE.txt` | [github.com/openssl/openssl](https://github.com/openssl/openssl) |
+| **GTK 3 / GLib stack** (Linux executable only: GTK, GDK, GLib/GIO/GObject, ATK, Pango, gdk-pixbuf, cairo, FriBidi, json-glib) | LGPL-2.1-or-later (cairo: LGPL-2.1 or MPL-1.1, used under the LGPL) | `licenses/LGPL-2.1.txt` | [gitlab.gnome.org/GNOME](https://gitlab.gnome.org/GNOME), [cairographics.org](https://cairographics.org), [github.com/fribidi/fribidi](https://github.com/fribidi/fribidi) |
+| **Deno** (JavaScript runtime, includes the V8 engine) | MIT (+ bundled component licenses) | `licenses/Deno-LICENSE.txt` | [github.com/denoland/deno](https://github.com/denoland/deno) |
 | **FFmpeg (BtbN Builds, Windows only)** | GPL-3.0-or-later (GPL build) | see section 3 | see section 3 |
 
 > **Notes:**
 > - Qt itself contains third-party components with their own licenses, listed at [doc.qt.io/qt-6/licenses-used-in-qt.html](https://doc.qt.io/qt-6/licenses-used-in-qt.html).
 > - curl_cffi ships a build of libcurl-impersonate (curl, BoringSSL, nghttp2, brotli, zstd and others); their licenses are listed in the curl_cffi and [curl-impersonate](https://github.com/lexiforest/curl-impersonate) repositories.
+> - The GTK 3 / GLib libraries are only inside the Linux executable, where Qt uses them to follow the desktop theme. They are the unmodified shared libraries of the Linux distribution used for the build, loaded at runtime, their source code is available from the projects linked above. The Linux executable also carries other unmodified system libraries pulled in by Python and Qt (for example readline, under GPL-3.0-or-later, the same license as Crimson, and libraries under LGPL, MIT, BSD or MPL licenses), each under its own license, available from the Linux distribution's packages.
+> - Deno is the official pre-compiled `deno` executable from the Deno releases, run by yt-dlp as a separate process when a page requires JavaScript. It contains V8 (BSD-3-Clause) and other components whose licenses are listed in the [Deno](https://github.com/denoland/deno) and [V8](https://chromium.googlesource.com/v8/v8/) repositories.
 > - The Python packages above are only bundled inside the pre-compiled executables (PyInstaller). When Crimson is installed with `pip`, Meson or Flatpak, they are installed separately with their own license files.
 
 ---

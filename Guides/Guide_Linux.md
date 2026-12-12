@@ -64,7 +64,9 @@ sudo meson install -C build
 
 ## 📦 2. Compiling the Linux Executable
 
-Crimson uses PyInstaller to bundle the application into a single standalone binary with full Qt6 interface and graphical asset support:
+Crimson uses PyInstaller to bundle the application into a single standalone binary with full Qt6 interface and graphical asset support.
+
+Before compiling, download `deno-x86_64-unknown-linux-gnu.zip` from the [Deno Releases](https://github.com/denoland/deno/releases) and extract the `deno` file into a `deno` folder in the project root (the JavaScript runtime recommended by yt-dlp goes inside the binary):
 
 ```bash
 # With the virtual environment active, from the project root:
@@ -73,6 +75,7 @@ pyinstaller --noconsole --onefile \
   --paths . \
   --collect-all PIL \
   --add-data "crimson/Icons:Icons" \
+  --add-binary "deno/deno:deno" \
   crimson/__main__.py
 ```
 

@@ -5,7 +5,7 @@
 
 <p align="center">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/Licença-GPLv3-blue" alt="Licença: GPLv3"></a>
-  <img src="https://img.shields.io/badge/Versão-v4.3.0-brightgreen" alt="Versão: v4.3.0">
+  <img src="https://img.shields.io/badge/Versão-v4.4.0-brightgreen" alt="Versão: v4.4.0">
   <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Interface-PySide6%20(Qt6)-41CD52?logo=qt&logoColor=white" alt="PySide6 Qt6">
   <img src="https://img.shields.io/badge/Motor-yt--dlp%20%7C%20FFmpeg-E50914" alt="Motor: yt-dlp & FFmpeg">
@@ -21,7 +21,7 @@ O Crimson é uma aplicação desenvolvida em Python com uma interface gráfica m
 
 ## ❏ Interface Visual
 
-### → Release 4.3.0 (Atual)
+### → Release 4.4.0 (Atual)
 <div align="center">
   <p><b>Visão Geral da Nova Interface (Tema Frutiger Aero - PySide6)</b></p>
   <img src="../Screenshots/Crimson_main_window.png" alt="Janela Principal do Crimson" width="85%">
@@ -62,6 +62,7 @@ O Crimson é uma aplicação desenvolvida em Python com uma interface gráfica m
 - **subprocess & re**: Utilizados para operar ferramentas (como limpar processos fantasmas) e tratar os dados de progresso e velocidade com expressões regulares pré-compiladas.
 - **webbrowser**: Módulo nativo do Python usado para transformar os links dos repositórios no Painel de Créditos em botões clicáveis de redirecionamento.
 - **Pillow (PIL)**: Manipulação avançada de canais RGBA com cache inteligente em memória RAM para desempenho instantâneo.
+- **Deno**: Runtime de JavaScript recomendado pelo `yt-dlp`, incluído nos executáveis do Windows e do Linux e usado quando uma página exige JavaScript.
 
 ## § Funcionalidades
 - **Download Flexível e Descomplicado**: Escolha entre baixar apenas áudio ou vídeo (com as qualidades mescladas perfeitamente) através de dropdowns visuais (`mp3`, `mp4`, `mkv`, `webm`, etc).
@@ -72,6 +73,8 @@ O Crimson é uma aplicação desenvolvida em Python com uma interface gráfica m
 - **Escolha de Qualidade**: Escolha a qualidade do áudio (Melhor, 320, 192 ou 128 kbps) e a resolução máxima do vídeo (Melhor, de 2160p até 360p) a cada download, ou fixe uma qualidade na aba Avançado das configurações.
 - **Playlists e Pasta Padrão**: Download opcional de playlists inteiras e uma pasta de destino padrão que dispensa a janela "Salvar como", usando o título da mídia como nome do arquivo.
 - **Proteção Contra Disco Cheio**: Quando o disco enche, o download é pausado em vez de falhar, e pode ser retomado depois de liberar espaço.
+- **Ritmo de Download**: Playlists e a fila do Arquivamento Sequencial deixam intervalos curtos e aleatórios entre os downloads, e conexões que falham são tentadas de novo com esperas crescentes. Os botões Pausar e Cancelar continuam funcionando durante esses intervalos.
+- **Entrega Segura do Arquivo**: Se o arquivo pronto não puder ir para a pasta escolhida (por exemplo, um arquivo com o mesmo nome aberto em outro programa), ele é mantido e a mudança pode ser tentada de novo sem baixar outra vez.
 - **Mensagens de Erro Amigáveis**: Quando um download falha, o Crimson mostra uma explicação curta e traduzida (link não suportado, conteúdo privado ou removido, login exigido, bloqueio por região, proteção contra cópia (DRM), bloqueio temporário do site, qualidade ou formato indisponível, falha na conversão, problema de conexão, transmissão ao vivo que ainda não começou ou falta de permissão para gravar na pasta) no lugar da mensagem técnica, que fica guardada apenas no registro de erros.
 - **Conversão por Fator Externo (FFmpeg)**: O motor de extração puxa nativamente os vídeos na melhor qualidade, mas geralmente separadamente da faixa de áudio de alta resolução. O Crimson aciona o FFmpeg de maneira integrada para mesclar essas duas camadas ou convertê-las para formatos específicos.
 - **Identidade Visual e 9 Temas Dinâmicos**: O aplicativo suporta variações completas de tema com paletas harmoniosas: `Frutiger Aero` (tema principal com bolhas animadas e vidro Aqua 3D), `Dark` (escuro moderno), `Egg` (creme aconchegante), `Matcha` (verde suave), `Savage` (vermelho vivo e carmesim puro), `Platinum Disc` (cinza titânio metálico) e três temas animados de vidro: `Star Hunter` (espaço profundo), `Komoki` (floresta antiga com água) e `Time Moves Slow` (interior em pixel art ao pôr do sol), além de contar com um interruptor (switch) dedicado para desativar animações quando desejado.
@@ -87,7 +90,7 @@ O Crimson é uma aplicação desenvolvida em Python com uma interface gráfica m
 
 ## ಄ Idiomas Suportados (58 Idiomas Nativos)
 
-Os 58 idiomas estão totalmente traduzidos, e o menu do aplicativo mostra cada um pelo seu nome nativo.
+Os 58 idiomas estão totalmente traduzidos, e o menu do aplicativo mostra cada um pelo seu nome nativo. Árabe, persa e urdu usam a tela espelhada, da direita para a esquerda.
 
 <table>
   <tr><td>አማርኛ (Amárico)</td><td>&lrm;العربية (Árabe)</td><td>Bamanankan (Bambara)</td><td>বাংলা (Bengali)</td></tr>
@@ -122,7 +125,9 @@ O Crimson detecta automaticamente o sistema operacional em execução e adapta s
 
 ### Linux
 > [!NOTE]
-> No Linux, o `ffmpeg` precisa estar instalado via gerenciador de pacotes da sua distribuição. O PySide6 e demais dependências são instalados no ambiente virtual Python. Consulte o [Guia Linux](../Guides/Guia_Linux.md) para instruções detalhadas.
+> A forma recomendada de instalar o Crimson no Linux é pelo **[Flathub](https://flathub.org/apps/io.github.luandevcodes.Crimson)**, que funciona em qualquer distribuição e já traz todas as dependências. O executável avulso (`.tar.gz`) funciona melhor em distribuições recentes.
+>
+> Para rodar pelo código-fonte, o `ffmpeg` precisa estar instalado via gerenciador de pacotes da sua distribuição. O PySide6 e demais dependências são instalados no ambiente virtual Python. Consulte o [Guia Linux](../Guides/Guia_Linux.md) para instruções detalhadas.
 
 | Família | Exemplos de Distros | Status |
 |---|---|---|
@@ -144,6 +149,8 @@ O Crimson não confia na instalação global das dependências no computador do 
 **[ » Acessar Repositório do FFmpeg Builds ](https://github.com/BtbN/FFmpeg-Builds/releases)**
 
 4. Ao rodar o código pela IDE, o Python irá ler o caminho relativo dessa pasta de forma inteligente e injetar temporariamente nas Variáveis de Ambiente (`os.environ["PATH"]`).
+5. **Setup do Deno (para compilar)**: Crie uma pasta chamada `deno` na raiz do projeto e coloque nela o `deno.exe`, extraído do arquivo `deno-x86_64-pc-windows-msvc.zip`:
+**[ » Acessar as Releases do Deno ](https://github.com/denoland/deno/releases)**
 
 ### Linux
 No Linux, o FFmpeg é instalado pelo sistema, não sendo necessária pasta local. Consulte o **[Guia Linux completo](../Guides/Guia_Linux.md)** para o passo a passo de instalação de dependências, execução e compilação do executável.

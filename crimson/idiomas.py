@@ -144,6 +144,9 @@ def chave_ordem_nativa(idioma):
 # Ordem em que os idiomas aparecem no menu das configurações
 IDIOMAS_ORDEM_MENU = sorted(IDIOMAS_SUPORTADOS, key=chave_ordem_nativa)
 
+# Idiomas escritos da direita para a esquerda: com eles, a tela inteira é espelhada (ver janela.py)
+IDIOMAS_DIREITA_ESQUERDA = {"Arabic", "Persian", "Urdu"}
+
 # Validação defensiva contra valores inválidos ou adulterados manualmente no config.json
 if estado.idioma_atual not in IDIOMAS_SUPORTADOS:
     estado.idioma_atual = "English"

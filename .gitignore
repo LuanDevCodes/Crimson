@@ -17,6 +17,9 @@ Linux/
 # Diretório do FFmpeg (Arquivos binários pesados)
 ffmpeg/
 
+# Diretório do Deno (runtime de JavaScript levado junto nos executáveis, binário pesado)
+deno/
+
 # Ambientes Virtuais
 venv/
 env/

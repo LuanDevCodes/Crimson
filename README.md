@@ -5,7 +5,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue" alt="License: GPLv3"></a>
-  <img src="https://img.shields.io/badge/Release-v4.3.0-brightgreen" alt="Release: v4.3.0">
+  <img src="https://img.shields.io/badge/Release-v4.4.0-brightgreen" alt="Release: v4.4.0">
   <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/GUI-PySide6%20(Qt6)-41CD52?logo=qt&logoColor=white" alt="PySide6 Qt6">
   <img src="https://img.shields.io/badge/Engine-yt--dlp%20%7C%20FFmpeg-E50914" alt="Engine: yt-dlp & FFmpeg">
@@ -23,7 +23,7 @@ The software autonomously manages its underlying extraction engine, performing a
 
 ## ❏ Graphical Interface & Themes
 
-### → Release 4.3.0 (Current)
+### → Release 4.4.0 (Current)
 <div align="center">
   <p><b>Main Window Overview (Frutiger Aero Theme - PySide6)</b></p>
   <img src="Screenshots/Crimson_main_window.png" alt="Crimson Main Window" width="85%">
@@ -64,6 +64,7 @@ The software autonomously manages its underlying extraction engine, performing a
 - **subprocess & re**: Native process supervision (terminating orphaned background tasks) and precompiled regex cleaning for progress parsing.
 - **webbrowser**: Standard redirection module for repository and credits navigation.
 - **Pillow (PIL)**: High-definition RGBA color processing with in-memory RAM caching for instant response.
+- **Deno**: JavaScript runtime recommended by `yt-dlp`, bundled with the Windows and Linux executables and used when a page requires JavaScript.
 
 ## § Features
 - **Flexible Stream Extraction**: Seamless separation and extraction of audio and video with format multiplexing (`mp3`, `mp4`, `mkv`, `webm`, etc.) via visual dropdown menus.
@@ -74,6 +75,8 @@ The software autonomously manages its underlying extraction engine, performing a
 - **Quality Selection**: Choose the audio quality (Best, 320, 192 or 128 kbps) and the maximum video resolution (Best, 2160p down to 360p) for each download, or lock a fixed quality in the Advanced settings.
 - **Playlists & Default Folder**: Optional whole-playlist downloads and a default destination folder that skips the "Save as" dialog, naming each file after the media title.
 - **Disk-Full Protection**: When the disk runs out of space, the download is paused instead of failing and can be resumed after freeing some space.
+- **Download Pacing**: Playlists and the Sequential Archiving queue leave short random intervals between downloads, and failed connections are retried with increasing waits. Pause and Cancel keep working during these intervals.
+- **Safe File Delivery**: If a finished file cannot be moved to the chosen folder (for example, a file with the same name is open in another program), it is kept and the move can be retried without downloading again.
 - **Friendly Error Messages**: When a download fails, Crimson shows a short, translated explanation (unsupported link, private or removed content, login required, region-locked, DRM-protected, temporarily blocked by the site, quality or format unavailable, conversion failure, connection problem, live stream not started, or no permission to write to the folder) instead of the technical message, which is kept only in the error log.
 - **Direct Stream Multiplexing (FFmpeg)**: Video and audio channels are merged without re-encoding overhead whenever possible, preserving CPU cycles and completing conversions in seconds.
 - **Visual Identity & 9 Dynamic Themes**: Curated aesthetic options including the signature **Frutiger Aero** (featuring animated bubbles, sky gradients, and glossy Aqua glassmorphism), **Dark**, **Egg**, **Matcha**, **Savage**, and **Platinum Disc**, plus three animated glass themes: **Star Hunter** (deep space), **Komoki** (ancient forest with water) and **Time Moves Slow** (pixel art countryside at sunset), with a built-in animation toggle switch for zero-CPU static mode.
@@ -91,7 +94,7 @@ The software autonomously manages its underlying extraction engine, performing a
 
 ## ಄ Supported Languages (58 Native Languages)
 
-All 58 languages are fully translated, and the in-app menu shows each one by its native name.
+All 58 languages are fully translated, and the in-app menu shows each one by its native name. Arabic, Persian and Urdu use a right-to-left layout.
 
 <table>
   <tr><td>አማርኛ (Amharic)</td><td>&lrm;العربية (Arabic)</td><td>Bamanankan (Bambara)</td><td>বাংলা (Bengali)</td></tr>
@@ -126,7 +129,9 @@ Crimson automatically detects the host operating system (`platform.system()`) an
 
 ### Linux
 > [!NOTE]
-> On Linux, `ffmpeg` should be installed through your distribution package manager. PySide6 and remaining dependencies are installed in the Python virtual environment. See the [Linux Guide](Guides/Guide_Linux.md) for full instructions.
+> The recommended way to install Crimson on Linux is through **[Flathub](https://flathub.org/apps/io.github.luandevcodes.Crimson)**, which works on any distribution and brings every dependency. The standalone executable (`.tar.gz`) works best on recent distributions.
+>
+> To run from source, `ffmpeg` should be installed through your distribution package manager. PySide6 and remaining dependencies are installed in the Python virtual environment. See the [Linux Guide](Guides/Guide_Linux.md) for full instructions.
 
 | Family | Example Distributions | Status |
 |---|---|---|
@@ -143,7 +148,9 @@ Crimson automatically detects the host operating system (`platform.system()`) an
 2. **Local FFmpeg**: Create an `ffmpeg` folder in the project root containing `ffmpeg.exe`, `ffplay.exe`, and `ffprobe.exe`:
 **[ » Access FFmpeg Builds Repository ](https://github.com/BtbN/FFmpeg-Builds/releases)**
 3. The application automatically appends the local `ffmpeg` folder to the runtime `os.environ["PATH"]`.
-4. **Compile**: Run `Compile_project\Windows.bat` to generate the standalone portable executable inside `dist/`, plus the release package `dist/Crimson-windows-x64.zip` (executable, license files and FFmpeg version info).
+4. **Local Deno**: Create a `deno` folder in the project root containing `deno.exe`, extracted from `deno-x86_64-pc-windows-msvc.zip`:
+**[ » Access Deno Releases ](https://github.com/denoland/deno/releases)**
+5. **Compile**: Run `Compile_project\Windows.bat` to generate the standalone portable executable inside `dist/`, plus the release package `dist/Crimson-windows-x64.zip` (executable, license files and FFmpeg version info).
 
 ### Linux
 1. **System FFmpeg**: Install FFmpeg via your package manager (e.g., `sudo pacman -S ffmpeg` or `sudo apt install ffmpeg`).
@@ -154,7 +161,7 @@ Crimson automatically detects the host operating system (`platform.system()`) an
    pip install -r Requirements/requirements_linux.txt
    python -m crimson
    ```
-3. **Compile**: Run `bash Compile_project/Linux.sh` to produce the standalone binary `dist/Crimson`, plus the release package `dist/Crimson-linux-x86_64.tar.gz` (binary and license files).
+3. **Compile**: Place the `deno` file (from `deno-x86_64-unknown-linux-gnu.zip`, [Deno Releases](https://github.com/denoland/deno/releases)) in a `deno` folder in the project root, then run `bash Compile_project/Linux.sh` to produce the standalone binary `dist/Crimson`, plus the release package `dist/Crimson-linux-x86_64.tar.gz` (binary and license files).
 4. **Install (optional)**: `pip install .` creates the `crimson` command, or use the Meson build system (`meson setup build --prefix=/usr && meson install -C build`) to also install the desktop entry, AppStream metadata and icons.
 5. Consult the full **[Linux Guide](Guides/Guide_Linux.md)** for desktop launcher integration (`.desktop`).
 
