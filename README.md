@@ -5,7 +5,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue" alt="License: GPLv3"></a>
-  <img src="https://img.shields.io/badge/Release-v4.4.0-brightgreen" alt="Release: v4.4.0">
+  <img src="https://img.shields.io/badge/Release-v4.5.0-brightgreen" alt="Release: v4.5.0">
   <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/GUI-PySide6%20(Qt6)-41CD52?logo=qt&logoColor=white" alt="PySide6 Qt6">
   <img src="https://img.shields.io/badge/Engine-yt--dlp%20%7C%20FFmpeg-E50914" alt="Engine: yt-dlp & FFmpeg">
@@ -23,7 +23,7 @@ The software autonomously manages its underlying extraction engine, performing a
 
 ## ❏ Graphical Interface & Themes
 
-### → Release 4.4.0 (Current)
+### → Release 4.5.0 (Current)
 <div align="center">
   <p><b>Main Window Overview (Frutiger Aero Theme - PySide6)</b></p>
   <img src="Screenshots/Crimson_main_window.png" alt="Crimson Main Window" width="85%">
@@ -75,7 +75,7 @@ The software autonomously manages its underlying extraction engine, performing a
 - **Quality Selection**: Choose the audio quality (Best, 320, 192 or 128 kbps) and the maximum video resolution (Best, 2160p down to 360p) for each download, or lock a fixed quality in the Advanced settings.
 - **Playlists & Default Folder**: Optional whole-playlist downloads and a default destination folder that skips the "Save as" dialog, naming each file after the media title.
 - **Disk-Full Protection**: When the disk runs out of space, the download is paused instead of failing and can be resumed after freeing some space.
-- **Download Pacing**: Playlists and the Sequential Archiving queue leave short random intervals between downloads, and failed connections are retried with increasing waits. Pause and Cancel keep working during these intervals.
+- **Download Pacing**: Playlists and the Sequential Archiving queue leave short random intervals between downloads, and dropped connections are retried up to 10 times with increasing waits, continuing from where the download stopped. Pause and Cancel keep working during these intervals.
 - **Safe File Delivery**: If a finished file cannot be moved to the chosen folder (for example, a file with the same name is open in another program), it is kept and the move can be retried without downloading again.
 - **Friendly Error Messages**: When a download fails, Crimson shows a short, translated explanation (unsupported link, private or removed content, login required, region-locked, DRM-protected, temporarily blocked by the site, quality or format unavailable, conversion failure, connection problem, live stream not started, or no permission to write to the folder) instead of the technical message, which is kept only in the error log.
 - **Direct Stream Multiplexing (FFmpeg)**: Video and audio channels are merged without re-encoding overhead whenever possible, preserving CPU cycles and completing conversions in seconds.
@@ -83,7 +83,7 @@ The software autonomously manages its underlying extraction engine, performing a
 - **Hardware Optimization for Low-End PCs**:
   - *In-Memory Icon Cache*: Image assets are read from disk only once; subsequent lookups take microseconds directly from RAM.
   - *Progress Throttling (~16 FPS / 60ms)*: Eliminates ~85% of redundant UI repaint overhead during high-speed downloads.
-  - *Active Garbage Collection*: Explicit memory reclamation (`gc.collect`) when pausing, canceling, or completing transfers.
+  - *Lightweight Animations*: Animated themes draw their heaviest parts only once or at a reduced size, and stay smooth while a download is running.
   - *Precompiled Regex*: Regular expressions compiled at launch to conserve CPU cycles per iteration.
 - **Cross-Platform Path Resolution**: User preferences persist in standard system locations (`~/.local/share/Crimson` on Linux, `%LOCALAPPDATA%\Crimson` on Windows). Downloaded files are routed to the user's native OS Downloads folder.
 - **Centered Window Logic**: Window coordinates are calculated against the active primary display geometry, ensuring proper centering across multi-monitor setups.

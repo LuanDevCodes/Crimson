@@ -88,6 +88,9 @@ if not HA_OUTRA_INSTANCIA and os.path.isfile(os.path.join(path_yt_dlp_novo, 'yt_
         registrar_erro("trocar_motor_yt_dlp", erro_troca)
 
 if os.path.exists(path_yt_dlp):
+    # O .exe vem com a gravação de '.pyc' desligada, e sem eles o Python traduz o motor baixado inteiro de novo a cada
+    # abertura. Com a gravação ligada, isso só acontece uma vez por versão
+    sys.dont_write_bytecode = False
     sys.path.insert(0, path_yt_dlp)  # O insert 0 diz basicamente "olhe aqui antes de qualquer outro lugar"
 
 try:
@@ -248,6 +251,7 @@ CATEGORIAS_ERRO = [
                             "purchase", "payment", "rental", "premium"]),
     ("erro_formato",       ["requested format is not available", "format is not available", "no video formats found", "no formats found"]),
     ("erro_conversao",     ["ffmpeg", "ffprobe", "postprocessing", "conversion failed", "invalid data found"]),  # Antes de "not found", por causa do "ffmpeg not found"
+    ("erro_conexao",       ["http error 5"]),  # Antes de "unavailable", por causa do "503: Service Unavailable" (servidor fora do ar)
     ("erro_indisponivel",  ["unavailable", "does not exist", "not found", "been deleted", "terminated", "no longer available"]),
     ("erro_conexao",       ["unable to download", "getaddrinfo", "name or service not known", "temporary failure in name resolution",
                             "timed out", "connection", "network is unreachable", "urlopen error", "http error 5", "ssl"]),
@@ -317,18 +321,22 @@ def arquivos_da_playlist(pasta_playlist):
         raise FileNotFoundError("Nenhum arquivo da playlist foi encontrado na pasta temporária.")
     return arquivos
 
-class RegistradorPlaylist:
+class RegistradorYtDlp:
 
     """
-    "Ouvinte" das mensagens do yt-dlp usado nas playlists
-    Lá o yt-dlp pula os vídeos que falham e só escreve o erro no terminal; com este registrador
-    ele guarda esses erros numa lista, para avisar o usuário no final (e descobrir se o disco encheu)
+    "Ouvinte" das mensagens do yt-dlp, com duas funções:
+    -> Pausar e Cancelar enquanto a página do vídeo ainda está sendo lida: nessa hora não há progresso de download
+       para interromper, mas o yt-dlp escreve uma mensagem a cada passo, e aqui aproveito para ver se o usuário clicou
+    -> Nas playlists, o yt-dlp pula os vídeos que falham e só escreve o erro no terminal, este registrador guarda
+       esses erros numa lista, para avisar o usuário no final (e descobrir se o disco encheu)
     """
 
-    def __init__(self, falhas):
+    def __init__(self, falhas, hook_progresso):
         self.falhas = falhas
+        self.hook_progresso = hook_progresso
 
     def debug(self, mensagem):
+        self.hook_progresso({'status': 'lendo'})  # Interrompe aqui mesmo se o usuário pausou ou cancelou
         # As linhas de progresso ("[download]  42.0% ...") chegam aqui o tempo todo: não imprimo para não poluir o terminal
         if not mensagem.startswith('[download]'):
             print(mensagem)
@@ -426,6 +434,24 @@ def converter_link_vimeo(url):
         link_player += f"?h={codigo_privado}"
     return link_player
 
+def preparar_motor():
+
+    # Deixa o yt-dlp pronto antes do primeiro download: ele carrega milhares de regras de sites na primeira vez que é usado,
+    # e isso atrasava o primeiro clique em "baixar". Roda em segundo plano, sem acessar a internet
+    try:
+        with yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True}):
+            pass
+        for extrator in yt_dlp.extractor.gen_extractor_classes():
+            extrator.suitable("https://exemplo.invalid/")  # Link falso, só para cada site preparar a própria regra
+    except Exception as erro_preparo:
+        
+        # Se falhar, nada se perde: o yt-dlp se prepara sozinho na hora do download, como sempre fez
+        registrar_erro("preparar_motor", erro_preparo)
+        
+        # Se o motivo for um '.pyc' estragado (ex: por uma queda de energia), apaga todos: o Python cria de novo
+        for pasta_pyc in glob.glob(os.path.join(glob.escape(path_yt_dlp), '**', '__pycache__'), recursive=True):
+            shutil.rmtree(pasta_pyc, ignore_errors=True)
+
 def espera_progressiva(n):
 
     # Tempo de espera antes de tentar de novo depois de um erro (backoff exponencial)
@@ -433,6 +459,19 @@ def espera_progressiva(n):
     # 'n' começa em 0: espera 1, 2, 4 e no máximo 8 segundos
     # Assim as novas tentativas não saem todas de uma vez, dando tempo para a conexão ou o servidor se recuperarem
     return min(2 ** n, 8)
+
+def criar_espera(hook_progresso):
+
+    # Monta a função que o yt-dlp chama entre uma tentativa e outra
+    # Se o yt-dlp fizesse a espera sozinho, os botões 'Pausar' e 'Cancelar' só funcionariam quando ela acabasse
+    # Aqui a espera é feita aos poucos, chamando o "espião" do progresso, que a interrompe na hora se preciso
+    def esperar(n):
+        fim = time.time() + espera_progressiva(n)
+        while time.time() < fim:
+            hook_progresso({'status': 'tentando_de_novo'})
+            time.sleep(0.25)
+        return 0  # 0 = a espera já foi feita aqui, o yt-dlp não precisa esperar mais nada
+    return esperar
 
 def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None, pausar_antes=False):
 
@@ -488,12 +527,20 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         'concurrent_fragment_downloads': 5,  # Usa 5 conexões simultâneas para baixar os pedaços
         'http_chunk_size': 10485760,         # Divide em blocos de 10MB para download estável
 
+        # Se a conexão cair no meio, tenta de novo até 10 vezes, continuando de onde parou
+        # (sem isto, o yt-dlp desiste na primeira falha quando é usado dentro de outro programa)
+        'retries': 10,
+        'fragment_retries': 5,
+
+        # Vídeo em pedaços: se um pedaço não vier de jeito nenhum, avisa o erro em vez de entregar o vídeo com um buraco
+        'skip_unavailable_fragments': False,
+
         # Se der erro, espera cada vez mais antes de tentar de novo (ver espera_progressiva)
         # Vale para o download do arquivo, dos pedaços (fragmentos) e para a leitura da página do vídeo
         'retry_sleep_functions': {
-            'http': espera_progressiva,
-            'fragment': espera_progressiva,
-            'extractor': espera_progressiva,
+            'http': criar_espera(hook_progresso),
+            'fragment': criar_espera(hook_progresso),
+            'extractor': criar_espera(hook_progresso),
         },
     }
 
@@ -518,8 +565,9 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         ydl_opts['match_filter'] = PausaEntreVideos(hook_progresso, molde_existente, pausar_primeiro=True)
 
     if baixar_playlist:
-        # Guarda os erros dos vídeos pulados (ver RegistradorPlaylist)
-        ydl_opts['logger'] = RegistradorPlaylist(falhas)
+        # Guarda os erros dos vídeos pulados (ver RegistradorYtDlp)
+        ydl_opts['logger'] = RegistradorYtDlp(falhas, hook_progresso)
+        
         # Na playlist, o yt-dlp lê muitas páginas seguidas para descobrir os vídeos
         # aqui ele espera meio segundo entre essas leituras (a primeira não espera)
         ydl_opts['sleep_interval_requests'] = 0.5
@@ -527,6 +575,9 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         # O 'noplaylist' só vale para links que são vídeo E playlist ao mesmo tempo (ex: watch?v=...&list=...)
         # Num link que é só de playlist, o yt-dlp baixaria tudo; aqui limito ao primeiro vídeo
         ydl_opts['playlist_items'] = '1'
+        
+        # A lista vazia é só para o registrador ter onde anotar: aqui o erro já chega como exceção e é tratado na janela
+        ydl_opts['logger'] = RegistradorYtDlp([], hook_progresso)
 
     # Se o usuário escolheu áudio, configuro para extrair o áudio
     if tipo == 'audio':
@@ -561,6 +612,13 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
 
     # Evita exibir a URL bruta no terminal para proteger tokens/links privado
     print(f"[*] Preparando para baixar mídia ({tipo} - {formato})...")
+
+    # Ao continuar um vídeo em pedaços, apaga os pedaços que ficaram pela metade na pausa, para serem baixados de novo
+    # (o yt-dlp não conseguia retomá-los e pulava esses trechos do vídeo). Os pedaços completos são mantidos
+    pedacos = os.path.join(glob.escape(pasta_playlist), "*") if baixar_playlist else glob.escape(os.path.join(temp_dir, nome_temporario)) + "*"
+    
+    for pedaco in glob.glob(pedacos + "-Frag*.part"):
+        os.remove(pedaco)
 
     # Inicializa o yt-dlp com as configurações preparadas e dispara o download
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:

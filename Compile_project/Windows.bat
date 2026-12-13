@@ -74,8 +74,7 @@ if errorlevel 1 (set "MOTIVO=the release ZIP could not be created" & goto :falha
 REM Display completion message and wait for user input before closing the window
 echo [*] Compilation completed successfully!
 echo [*] Release package: dist\Crimson-windows-x64.zip (upload this file to the GitHub release)
-echo [!] REMINDER: also attach the FFmpeg source archive matching FFMPEG_VERSION.txt
-echo [!] (see section 3 of THIRD_PARTY_NOTICES.md)
+echo [*] The FFmpeg source code link is explained in section 3 of THIRD_PARTY_NOTICES.md
 pause
 exit /b 0
 

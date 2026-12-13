@@ -7,7 +7,6 @@ import json             # Usado para ler a resposta do GitHub com a versão mais
 import glob             # Para manipulação dos caminhos dos arquivos, além de ajudar na exclusão dos arquivos residuais
 import threading        # Biblioteca para criar rotinas em segundo plano (evita que a tela trave)
 import time             # Controle de intervalos e throttling para manter a UI leve
-import gc               # Coleta de lixo forçada para liberar memória imediatamente em máquinas modestas
 import re               # Usado para limpar textos gerados pelo yt-dlp
 import urllib.request   # Biblioteca nativa para baixar arquivos da internet
 import zipfile          # Biblioteca nativa para extrair arquivos compactados
@@ -19,7 +18,7 @@ from PySide6.QtWidgets import (
     QFrame, QMessageBox,
     QFileDialog, QMenu
 )
-from PySide6.QtCore import Qt, QSize, Signal, QObject, QEvent, QStandardPaths
+from PySide6.QtCore import Qt, QSize, Signal, QObject, QEvent, QStandardPaths, QTimer
 from PySide6.QtGui import QIcon, QCursor, QAction
 
 from crimson import VERSAO_APP, TITULO_JANELA
@@ -29,7 +28,7 @@ from crimson.temas import TEMAS, VIDRO_TEMAS, aplicar_paleta_global, estilo_list
 from crimson.idiomas import DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA
 from crimson.icones import caminho_icons, carregar_icone_tematico
 from crimson.motor import (
-    yt_dlp, DownloadPausado, baixar_midia, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
+    yt_dlp, DownloadPausado, baixar_midia, preparar_motor, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
     limpar_temp_antigo, QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
 )
 from crimson.widgets import ComboBoxModerno, BarraProgressoModerna, WidgetFundoCrimson
@@ -64,7 +63,6 @@ class SinaisDownload(QObject):
     falha_mover = Signal(str)
     sucesso = Signal(str, str)
     erro = Signal(str)
-    loading_concluido = Signal()
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Janela Principal do Aplicativo ---
@@ -97,11 +95,12 @@ class JanelaCrimson(QMainWindow):
         self.sinais.falha_mover.connect(self.avisar_falha_mover)
         self.sinais.sucesso.connect(self.finalizar_com_sucesso)
         self.sinais.erro.connect(self.finalizar_com_erro)
-        self.sinais.loading_concluido.connect(self.finalizar_loading)
 
         # Controle de sincronismo de threads de download
         self._thread_download = None
         self._evento_cancelar_atual = None
+        self._thread_encerrar = None  # Encerra o FFmpeg em segundo plano ao excluir um download
+        self._thread_preparo = None   # Prepara o yt-dlp quando o primeiro link é colado
 
         # Controle de taxa de atualização gráfica (throttling para poupar CPU em downloads velozes)
         self._ultimo_update_progresso = 0.0
@@ -137,7 +136,19 @@ class JanelaCrimson(QMainWindow):
         self.construir_ui()
         self.aplicar_tema()
         self.centralizar_na_tela()
-        self.iniciar_loading_atualizacao()
+
+        # Confere de novo se o conteúdo cabe na janela logo depois de ela aparecer
+        # (no Windows, a escala da tela e as fontes só são aplicadas por completo nesse momento)
+        QTimer.singleShot(0, self, self.ajustar_tamanho_janela)
+        self.iniciar_verificacao_atualizacao()
+
+        # Prepara o yt-dlp quando o primeiro link é colado (veja 'preparar_ao_colar' para ter uma ideia melhor)
+        self._motor_preparado = False
+        self.entrada_url.textChanged.connect(self.preparar_ao_colar)
+
+        # O Qt daria o foco do teclado ao primeiro botão (a engrenagem), e a barra de espaço abriria as configurações
+        # Aqui o foco começa no fundo da janela, sem nenhum botão selecionado
+        self.widget_central.setFocus()
 
     def configurar_icone_janela(self):
         arquivos_icone = glob.glob(os.path.join(caminho_icons, "*Crimson*.png"))
@@ -161,30 +172,6 @@ class JanelaCrimson(QMainWindow):
         layout_raiz = QVBoxLayout(self.widget_central)
         layout_raiz.setContentsMargins(26, 20, 26, 20)
         layout_raiz.setSpacing(14)
-
-        # ------------------------------------------------------------------
-        # --- Tela de Carregamento Inicial (Centralizada no Meio da Janela) ---
-        self.container_loading = QWidget()
-        layout_loading = QVBoxLayout(self.container_loading)
-        layout_loading.setContentsMargins(0, 0, 0, 0)
-        layout_loading.setSpacing(16)
-        layout_loading.addStretch(1)
-
-        self.label_loading = QLabel(DICIONARIO_IDIOMAS["instrucao_init"][estado.idioma_atual])
-        self.label_loading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label_loading.setObjectName("labelLoading")
-        layout_loading.addWidget(self.label_loading)
-
-        self.barra_loading = BarraProgressoModerna()
-        self.barra_loading.setObjectName("barraProgresso")
-        self.barra_loading.setRange(0, 0)  # Modo indeterminado (animação contínua)
-        self.barra_loading.setFixedHeight(18)
-        self.barra_loading.setFixedWidth(380)
-        self.barra_loading.setTextVisible(False)
-        layout_loading.addWidget(self.barra_loading, alignment=Qt.AlignmentFlag.AlignCenter)
-        layout_loading.addStretch(1)
-
-        layout_raiz.addWidget(self.container_loading)
 
         # ------------------------------------------------------------------
         # --- Conteúdo Principal da Interface ---
@@ -421,15 +408,25 @@ class JanelaCrimson(QMainWindow):
         menu = QMenu(self)
         menu.setWindowFlags(menu.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        acao_colar = QAction(DICIONARIO_IDIOMAS["menu_colar"][estado.idioma_atual], self)
+        acao_colar = QAction(DICIONARIO_IDIOMAS["menu_colar"][estado.idioma_atual], menu)
         acao_colar.triggered.connect(self.entrada_url.paste)
         menu.addAction(acao_colar)
 
-        acao_apagar = QAction(DICIONARIO_IDIOMAS["menu_apagar"][estado.idioma_atual], self)
+        acao_apagar = QAction(DICIONARIO_IDIOMAS["menu_apagar"][estado.idioma_atual], menu)
         acao_apagar.triggered.connect(self.apagar_texto_url)
         menu.addAction(acao_apagar)
 
         menu.exec(self.entrada_url.mapToGlobal(posicao))
+        menu.deleteLater()  # Depois de fechado, apaga o menu da memória (senão cada clique deixaria um guardado)
+
+    def preparar_ao_colar(self):
+
+        # Entre colar o link e clicar em "baixar" sobra um tempinho, o Crimson aproveita para deixar o yt-dlp pronto em segundo plano
+        # (fazer isso logo ao abrir o app deixaria os primeiros cliques mais lentos, o que me incomodava profundamente)
+        if not self._motor_preparado:
+            self._motor_preparado = True  # Só na primeira vez
+            self._thread_preparo = threading.Thread(target=preparar_motor, daemon=True)
+            self._thread_preparo.start()
 
     def apagar_texto_url(self):
         if self.entrada_url.hasSelectedText():
@@ -466,7 +463,6 @@ class JanelaCrimson(QMainWindow):
 
     def atualizar_idioma_ui(self):
         self.aplicar_direcao_idioma()
-        self.label_loading.setText(DICIONARIO_IDIOMAS["instrucao_init"][estado.idioma_atual])
         self.label_instrucao.setText(DICIONARIO_IDIOMAS["instrucao_ready"][estado.idioma_atual])
         self.entrada_url.setPlaceholderText(DICIONARIO_IDIOMAS["placeholder_url"][estado.idioma_atual])
         self.lbl_card_audio.setText(DICIONARIO_IDIOMAS["titulo_card_audio"][estado.idioma_atual])
@@ -510,11 +506,9 @@ class JanelaCrimson(QMainWindow):
         cor = TEMAS[estado.tema_atual]
         aplicar_paleta_global(cor)  # Garante que pop-ups e diálogos sigam o tema (e não o tema do sistema)
         self.widget_central.sincronizar_tema()
-        self.barra_loading.sincronizar_animacao()
         self.atualizar_icones_controles()
         self.dropdown_audio.update()
         self.dropdown_video.update()
-        self.barra_loading.update()
         self.barra_progresso.update()
 
         if estado.tema_atual == "Frutiger Aero":
@@ -884,7 +878,7 @@ class JanelaCrimson(QMainWindow):
             estilo_barra = f"background-color: {cor['cor_progresso_fundo']}; border: 1px solid {cor['cor_borda_card']}; border-radius: 9px;"
             estilo_barra_chunk = f"background-color: {cor['cor_progresso_barra']}; border-radius: 7px;"
 
-        self.setStyleSheet(f"""
+        folha_estilo = f"""
             QMainWindow {{
                 background-color: {cor["cor_fundo_janela"]};
                 font-family: 'Segoe UI', 'Ubuntu', 'Arial', sans-serif;
@@ -971,11 +965,6 @@ class JanelaCrimson(QMainWindow):
                 background: transparent;
                 border: none;
             }}
-            QLabel#labelLoading {{
-                color: {cor["cor_do_texto"]};
-                font-size: 16px;
-                font-weight: bold;
-            }}
             QLabel#labelProgresso {{
                 color: {cor["cor_do_texto"]};
                 font-size: 12px;
@@ -1001,7 +990,10 @@ class JanelaCrimson(QMainWindow):
             QMenu::item:selected {{
                 {estilo_menu_hover}
             }}
-        """)
+        """
+        # Só aplica o estilo se ele mudou: o Qt refaz o visual de todos os widgets a cada aplicação, mesmo com o texto igual
+        if folha_estilo != self.styleSheet():
+            self.setStyleSheet(folha_estilo)
 
         self.ajustar_tamanho_janela()
 
@@ -1085,8 +1077,6 @@ class JanelaCrimson(QMainWindow):
         if event.type() == QEvent.Type.WindowStateChange:
             if hasattr(self, "widget_central"):
                 self.widget_central.sincronizar_tema()
-            if hasattr(self, "barra_loading"):
-                self.barra_loading.sincronizar_animacao()
 
     def closeEvent(self, event):
         # Proteção ao fechar a janela durante um download ativo para evitar processos órfãos
@@ -1104,25 +1094,26 @@ class JanelaCrimson(QMainWindow):
             estado.estado_download = "cancelado"
             if self._evento_cancelar_atual:
                 self._evento_cancelar_atual.set()
+            self.hide()  # Some da tela na hora, o encerramento abaixo pode demorar um pouco no Windows
             encerrar_processos_filhos()
+            # Espera o download parar (no máximo 2 s, com a janela já escondida), para ele não recriar o que for apagado
+            if self._thread_download:
+                self._thread_download.join(timeout=2)
             self._remover_arquivos_residuais()
         else:
+            self.hide()
             encerrar_processos_filhos()
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
-    # --- Lógica da Tela de Carregamento (Update Inicial) ---
-    def iniciar_loading_atualizacao(self):
+    # --- Atualização do Motor (verificada ao abrir, em segundo plano) ---
+    def iniciar_verificacao_atualizacao(self):
 
-        # No Flatpak, as atualizações são gerenciadas pela própria loja (Flathub), abrindo a interface instantaneamente
+        # No Flatpak, as atualizações são gerenciadas pela própria loja (Flathub)
         if EM_FLATPAK:
-            self.finalizar_loading()
             return
 
-        self.container_principal.hide()
-        self.label_loading.setText(DICIONARIO_IDIOMAS["instrucao_init"][estado.idioma_atual])
-        self.container_loading.show()
-
+        # A janela não espera a resposta da internet, pois uma versão nova só entra em uso na próxima abertura
         threading.Thread(target=self.thread_atualizacao_inicial, daemon=True).start()
 
     def thread_atualizacao_inicial(self):
@@ -1131,7 +1122,7 @@ class JanelaCrimson(QMainWindow):
         Atualiza o motor yt-dlp em segundo plano:
         1. Pergunta ao GitHub qual é a última versão OFICIAL (release) do yt-dlp
         2. Se a versão em uso já for igual ou mais nova, não baixa nada
-        3. Se houver versão nova, libera a janela e baixa em segundo plano para a pasta 'yt-dlp-novo'
+        3. Se houver versão nova, baixa para a pasta 'yt-dlp-novo' (a janela continua livre para uso)
         A versão nova só entra em uso na próxima vez que o Crimson abrir (ver o início do motor.py),
         assim nunca misturo arquivos novos com o motor que já está carregado na memória
         """
@@ -1140,13 +1131,11 @@ class JanelaCrimson(QMainWindow):
         # usariam os mesmos arquivos temporários e uma apagaria os da outra
         if HA_OUTRA_INSTANCIA:
             print("[*] Outra janela do Crimson está aberta, a atualização do motor fica por conta dela")
-            self.sinais.loading_concluido.emit()
             return
 
         caminho_zip = os.path.join(lib_dir, "yt-dlp-update.zip")
         pasta_staging = os.path.join(lib_dir, "yt-dlp-staging")
         cabecalho = {'User-Agent': f'Mozilla/5.0 (compatible; Crimson-Downloader/{VERSAO_APP})'}
-        janela_liberada = False
         try:
             print("[*] Verificando atualizações de segurança (Motor yt-dlp)")
 
@@ -1162,10 +1151,7 @@ class JanelaCrimson(QMainWindow):
                 print("[*] Motor yt-dlp já está atualizado")
                 return
 
-            # Há versão nova, a janela não precisa esperar o download, pois ela só vale na próxima abertura
-            self.sinais.loading_concluido.emit()
-            janela_liberada = True
-
+            # Há versão nova: baixa o ZIP dela
             req = urllib.request.Request(
                 f"https://github.com/yt-dlp/yt-dlp/archive/refs/tags/{versao_nova}.zip", headers=cabecalho
             )
@@ -1220,18 +1206,6 @@ class JanelaCrimson(QMainWindow):
                     pass
             if os.path.exists(pasta_staging):
                 shutil.rmtree(pasta_staging, ignore_errors=True)
-
-            # Libera a janela (se ela ainda não foi liberada antes do download)
-            if not janela_liberada:
-                self.sinais.loading_concluido.emit()
-
-    def finalizar_loading(self):
-        self.container_loading.hide()
-        self.label_instrucao.setText(DICIONARIO_IDIOMAS["instrucao_ready"][estado.idioma_atual])
-        self.container_principal.show()
-
-        # O conteúdo principal acabou de aparecer, confere se ele cabe na janela no idioma atual
-        self.ajustar_tamanho_janela()
 
     # ------------------------------------------------------------------
     # --- Lógica de Download, Progresso e Controles ---
@@ -1482,6 +1456,16 @@ class JanelaCrimson(QMainWindow):
             # e evita que duas threads baixem o mesmo arquivo ao mesmo tempo)
             if thread_anterior is not None and thread_anterior.is_alive():
                 thread_anterior.join()
+
+            # Se um download acabou de ser excluído, espera o encerramento do FFmpeg dele terminar,
+            # senão o FFmpeg deste download novo poderia ser encerrado junto
+            if self._thread_encerrar is not None:
+                self._thread_encerrar.join()
+
+            # Clicou em "baixar" logo depois de colar: deixa a preparação do yt-dlp terminar (menos de meio segundo)
+            # Os dois trabalhando ao mesmo tempo demorariam mais
+            if self._thread_preparo is not None:
+                self._thread_preparo.join()
 
             if evento_cancelar and evento_cancelar.is_set():
                 return
@@ -1736,9 +1720,6 @@ class JanelaCrimson(QMainWindow):
         self.botao_excluir.setEnabled(False)
         self.atualizar_icones_controles()
 
-        # Coleta de lixo ativa para devolver memória RAM ao sistema imediatamente
-        gc.collect()
-
     def acionar_pausa(self):
         estado.estado_download = "pausado"
         if self._evento_cancelar_atual:
@@ -1809,7 +1790,10 @@ class JanelaCrimson(QMainWindow):
         estado.estado_download = "cancelado"
         if self._evento_cancelar_atual:
             self._evento_cancelar_atual.set()
-        encerrar_processos_filhos()
+
+        # Em segundo plano, porque chama programas do sistema (no Windows, o PowerShell) e a tela travaria esperando
+        self._thread_encerrar = threading.Thread(target=encerrar_processos_filhos, daemon=True)
+        self._thread_encerrar.start()
 
         # Se a thread ainda está terminando, apagar agora seria inútil (ela poderia recriar os arquivos):
         # ela mesma apaga os temporários ao sair. Assim a janela não precisa ficar travada esperando

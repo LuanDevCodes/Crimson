@@ -586,6 +586,12 @@ class DialogoConfiguracoes(QDialog):
 
         # Cada item mostra o nome nativo do idioma (ex: 'Deutsch') e guarda o nome interno (ex: 'German') no userData
         self.dropdown_idioma = ComboBoxModerno()
+
+        # Sem estas duas linhas, o Qt mede o nome de todos os idiomas ao abrir a janela e, para isso, carrega as fontes
+        # de todos os alfabetos de uma vez (era o que deixava o primeiro clique na engrenagem lento)
+        # A primeira avisa que todas as linhas têm a mesma altura, e a segunda, que a largura não depende dos textos
+        self.dropdown_idioma.view().setUniformItemSizes(True)
+        self.dropdown_idioma.setSizeAdjustPolicy(ComboBoxModerno.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         for idioma in IDIOMAS_ORDEM_MENU:
             self.dropdown_idioma.addItem(NOMES_NATIVOS[idioma], idioma)
         self.dropdown_idioma.setCurrentIndex(max(self.dropdown_idioma.findData(estado.idioma_atual), 0))
@@ -1084,7 +1090,7 @@ class DialogoConfiguracoes(QDialog):
             estilo_btn_prim = f"background-color: {cor['cor_botao_video']}; color: {cor['cor_fonte_botoes']}; border: 1px solid {cor['cor_da_borda_botao_video']}; border-radius: 10px; padding: 8px 22px;"
             estilo_btn_prim_hover = f"background-color: {cor['cor_botao_video_hover']};"
 
-        self.setStyleSheet(f"""
+        folha_estilo = f"""
             QDialog {{
                 {estilo_fundo}
             }}
@@ -1209,4 +1215,7 @@ class DialogoConfiguracoes(QDialog):
             QComboBox:disabled, QPushButton#botaoSecundario:disabled, QPushButton#botaoPrimario:disabled {{
                 {estilo_desativado(cor)}
             }}
-        """)
+        """
+        # Só aplica se mudou (ao salvar, a janela principal já chama esta função, e o segundo passe seria trabalho repetido)
+        if folha_estilo != self.styleSheet():
+            self.setStyleSheet(folha_estilo)

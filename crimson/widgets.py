@@ -342,6 +342,15 @@ class BotaoSwitchTema(QPushButton):
         painter.drawEllipse(ret_pino)
         painter.end()
 
+def colar_imagem(painter, x, y, imagem, escala_tela):
+
+    # Cola uma imagem que já está na resolução real da tela, sem ampliar nada (1 pixel da imagem = 1 pixel da tela)
+    # 'escala_tela' é a escala configurada no sistema (ex: 1.5 quando o usuário usa 150%)
+    painter.save()
+    painter.scale(1 / escala_tela, 1 / escala_tela)
+    painter.drawPixmap(round(x * escala_tela), round(y * escala_tela), imagem)
+    painter.restore()
+
 # --------------------------------------------------------------------------------------------------------------------
 # --- Cena do Tema Star Hunter (espaço profundo) ---
 # --------------------------------------------------------------------------------------------------------------------
@@ -379,15 +388,16 @@ class CenaStarHunter:
         self.cache = None
         self.cache_tamanho = None
 
-    def _desenhar_cache(self, w, h):
+    def _desenhar_cache(self, w, h, escala_tela):
 
-        # Nebulosas, poeira escura e galáxia, desenhadas só quando a janela muda de tamanho
+        # Nebulosas, poeira escura e galáxia, desenhadas só quando a janela muda de tamanho (ou de escala)
         # A imagem é 5% maior que a janela em cada lado, para o leve deslocamento das nebulosas não mostrar bordas
         margem = 0.05
         lw, lh = int(w * (1 + 2 * margem)), int(h * (1 + 2 * margem))
-        imagem = QImage(lw, lh, QImage.Format.Format_ARGB32_Premultiplied)
+        imagem = QImage(math.ceil(lw * escala_tela), math.ceil(lh * escala_tela), QImage.Format.Format_ARGB32_Premultiplied)
         imagem.fill(Qt.GlobalColor.transparent)
         p = QPainter(imagem)
+        p.scale(escala_tela, escala_tela)  # Desenha já no tamanho real da tela, para a imagem não ser ampliada a cada quadro
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
         sorteio = random.Random(11)
@@ -449,7 +459,7 @@ class CenaStarHunter:
         p.end()
 
         self.cache = QPixmap.fromImage(imagem)
-        self.cache_tamanho = (w, h)
+        self.cache_tamanho = (w, h, escala_tela)
 
     def avancar(self):
 
@@ -490,13 +500,14 @@ class CenaStarHunter:
         painter.fillRect(QRectF(0, 0, w, h), grad)
 
         # Nebulosas: a imagem pronta "respira" (opacidade) e flutua devagar (deslocamento)
-        if self.cache_tamanho != (w, h):
-            self._desenhar_cache(w, h)
+        escala_tela = painter.device().devicePixelRatio()
+        if self.cache_tamanho != (w, h, escala_tela):
+            self._desenhar_cache(w, h, escala_tela)
         t = self.tempo
         painter.setOpacity(0.82 + 0.18 * math.sin(t * 0.012))
         dx = -w * 0.05 + math.sin(t * 0.004) * w * 0.012
         dy = -h * 0.05 + math.cos(t * 0.003) * h * 0.010
-        painter.drawPixmap(QPointF(dx, dy), self.cache)
+        colar_imagem(painter, dx, dy, self.cache, escala_tela)
         painter.setOpacity(1.0)
 
         # Estrelas cintilando (a camada próxima ganha um halo de luz)
@@ -613,11 +624,12 @@ class CenaKomoki:
                         x - largura * 0.42, topo)
         return caminho
 
-    def _desenhar_cache(self, w, h):
+    def _desenhar_cache(self, w, h, escala_tela):
 
-        # Toda a parte fixa da floresta, desenhada só quando a janela muda de tamanho
-        imagem = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        # Toda a parte fixa da floresta, desenhada só quando a janela muda de tamanho (ou de escala)
+        imagem = QImage(math.ceil(w * escala_tela), math.ceil(h * escala_tela), QImage.Format.Format_ARGB32_Premultiplied)
         p = QPainter(imagem)
+        p.scale(escala_tela, escala_tela)  # Desenha já no tamanho real da tela (os troncos ficam com as bordas limpas)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
         sorteio = random.Random(9)
@@ -630,7 +642,10 @@ class CenaKomoki:
         grad.setColorAt(0.45, QColor("#4B7A5E"))
         grad.setColorAt(0.78, QColor("#24473B"))
         grad.setColorAt(1.0, QColor("#0F2626"))
-        p.fillRect(QRectF(0, 0, w, h), grad)
+        
+        # O '+ 1' cobre também o último pixel quando a escala da tela não é inteira (ex: 125%),
+        # senão a borda da imagem ficaria com um resto de cor qualquer da memória
+        p.fillRect(QRectF(0, 0, w + 1, h + 1), grad)
 
         # Troncos distantes, apagados pela neblina
         for x in (0.12, 0.24, 0.44, 0.58, 0.83, 0.97):
@@ -726,7 +741,7 @@ class CenaKomoki:
         p.end()
 
         self.cache = QPixmap.fromImage(imagem)
-        self.cache_tamanho = (w, h)
+        self.cache_tamanho = (w, h, escala_tela)
 
     def avancar(self):
 
@@ -762,9 +777,10 @@ class CenaKomoki:
     def desenhar(self, painter, w, h):
 
         # Parte fixa da floresta (imagem pronta)
-        if self.cache_tamanho != (w, h):
-            self._desenhar_cache(w, h)
-        painter.drawPixmap(0, 0, self.cache)
+        escala_tela = painter.device().devicePixelRatio()
+        if self.cache_tamanho != (w, h, escala_tela):
+            self._desenhar_cache(w, h, escala_tela)
+        colar_imagem(painter, 0, 0, self.cache, escala_tela)
         t = self.tempo
         painter.setPen(Qt.PenStyle.NoPen)
 
@@ -1336,12 +1352,21 @@ class WidgetFundoCrimson(QWidget):
             cy = h * 0.52
             raio_disco = max(w, h) * 0.72
 
+            # O reflexo giratório é a parte mais pesada deste tema, então a base e o reflexo são pintados numa imagem
+            # com metade do tamanho (4 vezes menos pixels) e ampliados com suavização no final
+            # Como são só degradês suaves, a diferença não aparece de forma tão perceptível
+            largura_metal, altura_metal = math.ceil(w / 2), math.ceil(h / 2)
+            metal = QImage(largura_metal, altura_metal, QImage.Format.Format_RGB32)
+            area_metal = QRectF(0, 0, largura_metal * 2, altura_metal * 2)
+            pintor_metal = QPainter(metal)
+            pintor_metal.scale(0.5, 0.5)
+
             # Base metálica: platina escura escovada profunda
             grad_base = QRadialGradient(cx, cy, raio_disco)
             grad_base.setColorAt(0.0, QColor("#2A313E"))
             grad_base.setColorAt(0.48, QColor("#1D222B"))
             grad_base.setColorAt(1.0, QColor("#13161C"))
-            painter.fillRect(self.rect(), grad_base)
+            pintor_metal.fillRect(area_metal, grad_base)
 
             # Reflexo anisotrópico rotativo (feixe de luz metálico em cruz/ampulheta)
             grad_conico = QConicalGradient(cx, cy, self.angulo_platina)
@@ -1361,7 +1386,12 @@ class WidgetFundoCrimson(QWidget):
             grad_conico.setColorAt(0.74, c_luz1)
             grad_conico.setColorAt(0.85, c_sombra)
             grad_conico.setColorAt(1.0, c_neutro)
-            painter.fillRect(self.rect(), grad_conico)
+            pintor_metal.fillRect(area_metal, grad_conico)
+            pintor_metal.end()
+
+            # Amplia o metal pronto para o tamanho da janela
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawImage(area_metal, metal)
 
             # Sulcos circulares concêntricos do disco de platina (estilo vinil / mídia óptica)
             painter.setBrush(Qt.BrushStyle.NoBrush)

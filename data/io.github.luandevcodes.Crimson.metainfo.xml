@@ -41,36 +41,50 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_main_window.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_main_window.png</image>
       <caption>Main download interface in the Frutiger Aero theme</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_download_progress.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_download_progress.png</image>
       <caption>Live download progress with transfer speed and time remaining</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_sequential_archiving.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_sequential_archiving.png</image>
       <caption>Sequential Archiving queue for downloading several links one after another</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_settings_tab.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_settings_tab.png</image>
       <caption>System tab with language, theme and animation settings</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_advanced_tab.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_advanced_tab.png</image>
       <caption>Advanced tab with download quality, playlist and default folder options</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_about_tab.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_about_tab.png</image>
       <caption>About tab with license information and credits</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.4.0/Screenshots/Crimson_supported_platforms.png</image>
+      <image>https://raw.githubusercontent.com/LuanDevCodes/Crimson/V.4.5.0/Screenshots/Crimson_supported_platforms.png</image>
       <caption>Dialog linking to the list of supported media platforms</caption>
     </screenshot>
   </screenshots>
 
   <releases>
+    <release version="4.5.0" date="2026-12-12">
+      <description>
+        <p>A faster, smoother and more reliable Crimson:</p>
+        <ul>
+          <li>Dropped connections no longer lose the download, it retries automatically and continues from where it stopped</li>
+          <li>Fixed videos delivered in segments missing some parts after being paused and resumed</li>
+          <li>The window is ready as soon as it opens, without waiting for the update check</li>
+          <li>The settings window opens and applies changes much faster</li>
+          <li>Animated themes use less processing power, stay smooth during downloads and look sharper on scaled displays</li>
+          <li>Pausing now also works while the page of a video is being read</li>
+          <li>Fixed a crash that could happen when closing the app</li>
+        </ul>
+      </description>
+    </release>
     <release version="4.4.0" date="2026-12-11">
       <description>
         <p>More reliable downloads and better support for every language:</p>

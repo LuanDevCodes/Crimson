@@ -5,6 +5,7 @@
 import os
 import sys
 
+import shiboken6  # Parte do PySide6 que controla os objetos do Qt na memória
 from PySide6.QtWidgets import QApplication
 
 from crimson.janela import JanelaCrimson
@@ -13,6 +14,11 @@ from crimson.temas import EstiloCrimson
 
 # Função que cria a aplicação Qt, abre a janela principal e mantém o programa rodando
 def main():
+
+    # O Python roda uma tarefa por vez e reveza entre elas a cada 5 ms. Enquanto o yt-dlp trabalha em segundo plano,
+    # a tela esperaria esses 5 ms muitas vezes por quadro e as animações engasgariam
+    # Com 0,5 ms, a tela volta a ter a vez bem mais rápido
+    sys.setswitchinterval(0.0005)
 
     # No Linux, pede ao Qt que use o "portal" do sistema (xdg-desktop-portal) para as janelas de abrir/salvar
     # Assim o "Salvar como" e o "Selecionar pasta" usam o explorador de arquivos nativo (KDE, GNOME...)
@@ -33,5 +39,11 @@ def main():
     janela = JanelaCrimson()
     janela.show()
 
+    # Mantém o programa rodando até a janela ser fechada
+    codigo_saida = app.exec()
+
+    # Apaga a janela antes de o Qt ser encerrado (na ordem contrária, o programa às vezes quebrava ao fechar)
+    shiboken6.delete(janela)
+
     # Devolve o código de saída do Qt para o sistema operacional
-    return app.exec()
+    return codigo_saida
