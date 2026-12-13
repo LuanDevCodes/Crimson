@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QFileDialog, QMenu
 )
 from PySide6.QtCore import Qt, QSize, Signal, QObject, QEvent, QStandardPaths, QTimer
-from PySide6.QtGui import QIcon, QCursor, QAction
+from PySide6.QtGui import QIcon, QCursor, QAction, QFont, QFontMetrics
 
 from crimson import VERSAO_APP, TITULO_JANELA
 from crimson.config import EM_FLATPAK, lib_dir, temp_dir, registrar_erro
@@ -134,6 +134,10 @@ class JanelaCrimson(QMainWindow):
         self.configurar_icone_janela()
         self.aplicar_direcao_idioma()
         self.construir_ui()
+
+        # No Windows, a animação do fundo só começa depois de as fontes estarem prontas (veja 'preparar_fontes_configuracoes')
+        if os.name == "nt":
+            self.widget_central.esperando_fontes = True
         self.aplicar_tema()
         self.centralizar_na_tela()
 
@@ -146,9 +150,24 @@ class JanelaCrimson(QMainWindow):
         self._motor_preparado = False
         self.entrada_url.textChanged.connect(self.preparar_ao_colar)
 
+        # Prepara as fontes das configurações logo depois de a janela abrir (só no Windows, no Linux isso já é rápido)
+        if os.name == "nt":
+            QTimer.singleShot(400, self, self.preparar_fontes_configuracoes)
+
         # O Qt daria o foco do teclado ao primeiro botão (a engrenagem), e a barra de espaço abriria as configurações
         # Aqui o foco começa no fundo da janela, sem nenhum botão selecionado
         self.widget_central.setFocus()
+
+    def preparar_fontes_configuracoes(self):
+
+        # No Windows, a primeira vez que o Qt usa uma lista de fontes ('Segoe UI', 'Ubuntu', 'Arial') ou letras de outros
+        # alfabetos, ele monta as fontes reserva (usadas quando falta uma letra na primeira), e isso trava a tela por ~170 ms
+        # Medir uma palavra com essa lista obriga o Qt a fazer isso agora, e não no primeiro clique na engrenagem
+        QFontMetrics(QFont(["Segoe UI", "Ubuntu", "Arial"])).horizontalAdvance("Crimson")
+
+        # A animação do fundo ficou parada até aqui para essa travada não aparecer como um tranco, ela começa depois (esse flick estava me deixando doido)
+        self.widget_central.esperando_fontes = False
+        self.widget_central.sincronizar_tema()
 
     def configurar_icone_janela(self):
         arquivos_icone = glob.glob(os.path.join(caminho_icons, "*Crimson*.png"))

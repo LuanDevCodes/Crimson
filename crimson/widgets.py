@@ -1254,6 +1254,8 @@ class WidgetFundoCrimson(QWidget):
         self.cenas = {nome: Cena() for nome, Cena in CENAS_TEMATICAS.items()}
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._atualizar_animacao)
+        # Enquanto for True, a animação não começa (no Windows, a janela espera as fontes ficarem prontas, veja 'janela.py')
+        self.esperando_fontes = False
         self._inicializar_bolhas()
 
     def _inicializar_bolhas(self):
@@ -1272,7 +1274,7 @@ class WidgetFundoCrimson(QWidget):
     def sincronizar_tema(self):
         janela = self.window()
         minimizada = bool(janela and janela.isMinimized())
-        if estado.tema_atual in self.TEMAS_ANIMADOS and not estado.desativar_animacoes and not minimizada:
+        if estado.tema_atual in self.TEMAS_ANIMADOS and not estado.desativar_animacoes and not minimizada and not self.esperando_fontes:
             if not self.timer.isActive():
                 self.timer.start(40)  # ~25 FPS para fluidez impecável com consumo mínimo de CPU
         else:
