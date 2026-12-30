@@ -6,11 +6,13 @@ import os           # Biblioteca para interagir com o sistema operacional (camin
 import errno        # Códigos de erro do sistema (ex: ENOSPC = disco cheio)
 import sys          # Necessário para identificar se está rodando como .exe e para ajustar o caminho de importação
 import glob         # Para procurar arquivos na pasta temporária pelo nome
+import math         # Arredonda o tempo restante para cima
 import shutil       # Usado para limpeza segura de pastas temporárias e localização de binários no sistema
 import subprocess   # Usado para executar comandos do sistema (como atualizar o yt-dlp ou finalizar processos)
 import time         # Usado para saber a idade dos arquivos que sobraram na pasta temporária
 import re           # Expressões regulares, são bem úteis para manipular, localizar e filtrar strings
 import random       # Sorteia a duração da pausa longa entre os vídeos da playlist
+import threading    # Acompanha a conversão do FFmpeg em paralelo, enquanto o yt-dlp espera ela terminar
 
 from crimson.config import SISTEMA, lib_dir, temp_dir, registrar_erro
 
@@ -351,6 +353,134 @@ class RegistradorYtDlp:
         print(mensagem)
         self.falhas.append(mensagem)
 
+# --- Tempo Restante do Download ---
+class EstimadorTempo:
+
+    """
+    Calcula quanto falta para o download terminar, sem os saltos da conta do yt-dlp (que recomeça a cada bloco de 10 MB e aconteciam anteriormente)
+    -> Usa a velocidade média dos últimos 15 segundos, assim uma oscilação rápida quase não muda o resultado
+    -> Desconta 15% dessa velocidade: é melhor o download terminar antes do previsto do que depois
+    -> O valor muda no máximo uma vez por segundo, e só sobe se a internet piorar de verdade
+    """
+
+    JANELA = 15       # Segundos de histórico usados na média
+    MINIMO = 3        # Segundos de download antes de mostrar a primeira estimativa
+    FOLGA = 0.15      # Desconto na velocidade média
+
+    def __init__(self):
+        self.recomecar()
+
+    def recomecar(self):
+        self.arquivo = None       # Arquivo que está sendo baixado (o vídeo e o áudio podem vir separados)
+        self.amostras = []        # Histórico: (momento, bytes baixados até ali)
+        self.restante = None      # Última estimativa, em segundos
+        self.momento = None       # Quando ela foi calculada
+
+    def atualizar(self, arquivo, baixados, total, agora=None):
+
+        # Devolve a estimativa em segundos, ou None enquanto ainda não há dados suficientes
+        agora = time.monotonic() if agora is None else agora
+
+        # Arquivo novo, ou download que voltou para trás: o histórico antigo não serve mais
+        if arquivo != self.arquivo or (self.amostras and baixados < self.amostras[-1][1]):
+            self.recomecar()
+            self.arquivo = arquivo
+        self.amostras.append((agora, baixados))
+        while len(self.amostras) > 2 and agora - self.amostras[1][0] >= self.JANELA:
+            self.amostras.pop(0)
+
+        inicio, baixados_no_inicio = self.amostras[0]
+        duracao = agora - inicio
+        
+        if duracao < self.MINIMO or baixados <= baixados_no_inicio:
+            return self.restante
+        
+        if self.momento is not None and agora - self.momento < 1:
+            return self.restante
+
+        velocidade = (baixados - baixados_no_inicio) / duracao * (1 - self.FOLGA)
+        novo = max(0, total - baixados) / velocidade
+        
+        if self.restante is not None:
+            # Se nada mudou na internet, o tempo restante de agora é o anterior menos os segundos que passaram
+            esperado = max(0, self.restante - (agora - self.momento))
+            if novo > esperado * 1.2 + 1:
+                novo = esperado + (novo - esperado) * 0.3    # Piorou bastante: sobe aos poucos
+            elif novo > esperado:
+                novo = esperado                              # Piorou pouco: ignora e continua a contagem
+        self.restante = novo
+        self.momento = agora
+
+        return novo
+
+def formatar_tempo(segundos):
+
+    # Escreve o tempo como "00:42" ou, quando passa de uma hora, "1:05:09"
+    if segundos is None:
+        return "--"
+
+    minutos, segundos = divmod(math.ceil(segundos), 60)
+    horas, minutos = divmod(minutos, 60)
+    return f"{horas}:{minutos:02d}:{segundos:02d}" if horas else f"{minutos:02d}:{segundos:02d}"
+
+# --- Porcentagem da Conversão ---
+class AcompanhaConversao:
+
+    """
+    Descobre em que ponto a conversão do FFmpeg está
+    O FFmpeg escreve num arquivo de texto até que momento da mídia já chegou (opção '-progress'), e aqui esse momento é
+    comparado com a duração total. O yt-dlp avisa quando cada etapa começa e termina, chamando 'avisar'
+    """
+
+    def __init__(self, hook_progresso, nome_temporario):
+        self.hook_progresso = hook_progresso
+        # O nome começa diferente dos arquivos do download, para nunca ser confundido com um deles
+        self.caminho = os.path.join(temp_dir, f"progresso_{nome_temporario}.txt")
+        self.parar = None    # Evento que encerra o acompanhamento da etapa atual
+
+    def argumentos_ffmpeg(self):
+        return ['-progress', f'file:{self.caminho}']
+
+    def avisar(self, d):
+
+        # As etapas 'Fixup' são correções de menos de um segundo, mostrar a porcentagem delas só confundiria
+        etapa = d.get('postprocessor') or ''
+        
+        if d['status'] == 'started' and not etapa.startswith(('Fixup', 'MoveFiles')):
+            self.encerrar()
+            duracao = (d.get('info_dict') or {}).get('duration')
+            
+            if duracao:
+                self.parar = threading.Event()
+                threading.Thread(target=self.acompanhar, args=(self.parar, duracao), daemon=True).start()
+        elif d['status'] == 'finished':
+            self.encerrar()
+
+    def encerrar(self):
+
+        # Para o acompanhamento e apaga o arquivo de texto
+        if self.parar:
+            self.parar.set()
+            self.parar = None
+        try:
+            os.remove(self.caminho)
+        except OSError:
+            pass    # Ele pode nem existir (ex: etapa que não usa o FFmpeg)
+
+    def acompanhar(self, parar, duracao):
+        while not parar.wait(0.2):
+            try:
+                with open(self.caminho, encoding='utf-8', errors='ignore') as arquivo:
+                    momentos = re.findall(r'out_time_us=(\d+)', arquivo.read())
+                if momentos and not parar.is_set():
+                    # Segura em 99%: depois do último trecho, o FFmpeg ainda organiza o arquivo por alguns instantes
+                    porcentagem = min(99, int(int(momentos[-1]) / 1_000_000 / duracao * 100))
+                    self.hook_progresso({'status': 'convertendo', 'porcentagem': porcentagem})
+            except DownloadPausado:
+                return    # Cancelado: quem encerra a conversão é a janela, aqui só paro de acompanhar
+            except OSError:
+                pass      # O FFmpeg ainda não criou o arquivo
+
 class PausaEntreVideos:
 
     """
@@ -544,6 +674,11 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         },
     }
 
+    # Pede ao FFmpeg que informe o andamento da conversão, para a tela mostrar a porcentagem (veja em 'AcompanhaConversao')
+    conversao = AcompanhaConversao(hook_progresso, nome_temporario)
+    ydl_opts['postprocessor_args'] = {'ffmpeg': conversao.argumentos_ffmpeg()}
+    ydl_opts['postprocessor_hooks'] = [conversao.avisar]
+
     # Avisa o yt-dlp exatamente onde está o Deno (sem ele, o yt-dlp procuraria só no PATH do sistema)
     if binario_deno:
         ydl_opts['js_runtimes'] = {'deno': {'path': binario_deno}}
@@ -621,8 +756,11 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         os.remove(pedaco)
 
     # Inicializa o yt-dlp com as configurações preparadas e dispara o download
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+    finally:
+        conversao.encerrar()  # Também em caso de erro ou cancelamento no meio da conversão
 
     print("[*] Download concluído com sucesso")
 

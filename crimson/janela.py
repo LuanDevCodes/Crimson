@@ -29,7 +29,7 @@ from crimson.idiomas import DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA, idioma
 from crimson.icones import caminho_icons, carregar_icone_tematico
 from crimson.motor import (
     yt_dlp, DownloadPausado, baixar_midia, preparar_motor, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
-    limpar_temp_antigo, QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
+    limpar_temp_antigo, EstimadorTempo, formatar_tempo, QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
 )
 from crimson.widgets import ComboBoxModerno, BarraProgressoModerna, WidgetFundoCrimson
 from crimson.dialogos import (
@@ -105,9 +105,11 @@ class JanelaCrimson(QMainWindow):
         # Controle de taxa de atualização gráfica (throttling para poupar CPU em downloads velozes)
         self._ultimo_update_progresso = 0.0
 
-        # Últimos valores válidos de velocidade e tempo restante (o yt-dlp às vezes informa 'Unknown' no meio do download)
+        # Último valor válido de velocidade (o yt-dlp às vezes informa 'Unknown' no meio do download)
         self._ultima_velocidade = "--"
-        self._ultimo_eta = "--"
+
+        # Calcula o tempo restante do download
+        self._estimador = EstimadorTempo()
 
         # Indica que o arquivo atual terminou de baixar e está sendo convertido (usado nas playlists)
         self._em_conversao = False
@@ -1254,20 +1256,21 @@ class JanelaCrimson(QMainWindow):
                     percentual_limpo = RE_ANSI_ESCAPE.sub('', percentual_str).replace('%', '').strip()
                     percentual_float = float(percentual_limpo)
 
-                eta = RE_ANSI_ESCAPE.sub('', d.get('_eta_str', 'N/A')).strip()
+                # Tempo restante calculado pelo próprio Crimson (veja 'EstimadorTempo' no motor.py), sem tamanho total não há como saber
+                segundos = None
+                
+                if isinstance(baixados, (int, float)) and isinstance(total, (int, float)):
+                    segundos = self._estimador.atualizar(d.get('filename'), baixados, total)
+                eta = formatar_tempo(segundos)
                 velocidade = RE_ANSI_ESCAPE.sub('', d.get('_speed_str', 'N/A')).strip()
                 velocidade = RE_ESPACO_VELOCIDADE.sub(' ', velocidade)
 
-                # O yt-dlp escreve 'Unknown' enquanto ainda não consegue calcular velocidade/tempo (comum ao iniciar,
+                # O yt-dlp escreve 'Unknown' enquanto ainda não consegue calcular a velocidade (comum ao iniciar,
                 # ao retomar e em vídeos baixados em fragmentos), nesses momentos mantém o último valor válido na tela
                 if 'Unknown' in velocidade or velocidade in ('N/A', ''):
                     velocidade = self._ultima_velocidade
                 else:
                     self._ultima_velocidade = velocidade
-                if 'Unknown' in eta or eta in ('N/A', ''):
-                    eta = self._ultimo_eta
-                else:
-                    self._ultimo_eta = eta
 
                 # Playlist, o próximo vídeo começou depois da conversão do anterior, então o botão de pausa volta a funcionar
                 if self._em_conversao:
@@ -1287,7 +1290,13 @@ class JanelaCrimson(QMainWindow):
         elif d['status'] == 'finished':
             self._em_conversao = True
             self.sinais.etapa_conversao.emit()
-            self.sinais.progresso.emit(100.0, DICIONARIO_IDIOMAS["progresso_convertendo"][estado.idioma_atual])
+            self.sinais.progresso.emit(100.0, DICIONARIO_IDIOMAS["progresso_convertendo"][estado.idioma_atual] + "...")
+        elif d['status'] == 'convertendo':
+            # Andamento da conversão (ver AcompanhaConversao no motor.py): a barra volta e enche de novo junto com ela
+            # Sem este aviso (ex: o site não informou a duração), a tela continua com o texto acima, sem porcentagem
+            if self._em_conversao:
+                texto = f"{DICIONARIO_IDIOMAS['progresso_convertendo'][estado.idioma_atual]}: {d['porcentagem']}%"
+                self.sinais.progresso.emit(d['porcentagem'], texto)
         elif d['status'] == 'aguardando':
             # Pausa entre um vídeo e outro (ver PausaEntreVideos no motor.py): a conversão do anterior já terminou,
             # então o botão de pausa volta a funcionar e a barra mostra que o próximo download está começando
@@ -1443,7 +1452,7 @@ class JanelaCrimson(QMainWindow):
         estado.nome_temporario_atual = f"crimson_{os.getpid()}_{int(time.time() * 1000)}_{self._indice_fila}"
         estado.estado_download = "rodando"
         self._ultima_velocidade = "--"
-        self._ultimo_eta = "--"
+        self._estimador.recomecar()
         self._em_conversao = False
         self._arquivos_pendentes = []
 
@@ -1752,6 +1761,7 @@ class JanelaCrimson(QMainWindow):
 
     def acionar_retomar(self):
         estado.estado_download = "rodando"
+        self._estimador.recomecar()  # O tempo parado não pode entrar na média da velocidade
 
         self.botao_pausar.setEnabled(True)
         self.botao_continuar.setEnabled(False)
