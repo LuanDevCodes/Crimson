@@ -10,25 +10,26 @@ from crimson.estado import estado
 # Definindo cores nos temas do Crimson
 TEMAS = {
     "Frutiger Aero": {
+        # O vidro e a paisagem deste tema são desenhados em 'aero.py'
         "cor_fundo_janela":             "#DDF2FF",  # azul suave aqua cristalino
-        "cor_card":                     "#F0F9FF",  # placa translúcida de vidro
+        "cor_card":                     "#F0FAFF",  # placa translúcida de vidro
         "cor_borda_card":               "#96D2FF",  # borda luminosa celeste
-        "cor_do_texto":                 "#0C2D48",  # azul marinho profundo de alto contraste
-        "cor_texto_secundario":         "#1D5E85",  # azul oceano secundário
-        "cor_botao_audio":              "#0088FF",  # azul aqua cristalino
-        "cor_botao_audio_hover":        "#1FA3FF",  # hover áudio
-        "cor_botao_video":              "#22A645",  # verde tropical vibrante
-        "cor_botao_video_hover":        "#2BC253",  # hover vídeo
-        "cor_fonte_botoes":             "#FFFFFF",  # texto branco puro
-        "cor_barra_de_pesquisa":        "#EAF6FF",  # barra azul-gelo suave (sem branco estourado)
-        "cor_texto_caixa_de_pesquisa":  "#0C2D48",  # texto da barra
-        "cor_de_fundo_dropdown":        "#EAF6FF",  # fundo dropdown azul-gelo suave
-        "cor_do_hover_dropdown":        "#C8E8FF",  # hover dropdown celeste vítreo
-        "cor_da_borda_botao_video":     "#188634",  # borda vídeo
-        "cor_da_borda_botao_audio":     "#006ECC",  # borda áudio
-        "cor_do_texto_magua":           "#4682A9",  # marca d'água
-        "cor_progresso_fundo":          "#D4EFFF",  # trilho
-        "cor_progresso_barra":          "#0088FF"   # barra de progresso
+        "cor_do_texto":                 "#062A4A",  # azul marinho profundo de alto contraste
+        "cor_texto_secundario":         "#0B3F68",  # azul oceano secundário
+        "cor_botao_audio":              "#55B2F3",  # azul de vidro claro
+        "cor_botao_audio_hover":        "#7CC5F7",  # hover áudio
+        "cor_botao_video":              "#78D05A",  # verde de vidro claro
+        "cor_botao_video_hover":        "#97DC80",  # hover vídeo
+        "cor_fonte_botoes":             "#062A4A",  # azul-marinho (legível sobre os botões claros)
+        "cor_barra_de_pesquisa":        "#F0FAFF",  # barra azul-gelo suave (sem branco estourado)
+        "cor_texto_caixa_de_pesquisa":  "#062A4A",  # texto da barra
+        "cor_de_fundo_dropdown":        "#F0FAFF",  # fundo dropdown azul-gelo suave
+        "cor_do_hover_dropdown":        "#BFE4FF",  # hover dropdown celeste vítreo
+        "cor_da_borda_botao_video":     "#083D15",  # borda vídeo
+        "cor_da_borda_botao_audio":     "#06366B",  # borda áudio
+        "cor_do_texto_magua":           "#0B3F68",  # marca d'água
+        "cor_progresso_fundo":          "#DCECF6",  # trilho
+        "cor_progresso_barra":          "#22B83E"   # barra de progresso
     },
 
     "Egg": {
@@ -251,10 +252,33 @@ TEMAS = {
         "cor_do_texto_magua":           "#30475A",  # marca d'água
         "cor_progresso_fundo":          "#F5F8FA",  # trilho
         "cor_progresso_barra":          "#587791"   # barra de progresso
+    },
+
+    "Joint Landscape": {
+        # As três cores da pintura chinesa: papel envelhecido, tinta nanquim e o vermelho-cinábrio dos carimbos
+        "cor_fundo_janela":             "#E6DCC8",  # papel envelhecido
+        "cor_card":                     "#F1E9D9",  # papel claro (onde a transparência não é possível)
+        "cor_borda_card":               "#8C8272",  # tinta bem diluída
+        "cor_do_texto":                 "#26221D",  # tinta nanquim
+        "cor_texto_secundario":         "#453E35",  # tinta um pouco diluída
+        "cor_botao_audio":              "#4A443C",  # tinta nanquim
+        "cor_botao_audio_hover":        "#5E574D",  # hover áudio
+        "cor_botao_video":              "#A83A2A",  # vermelho-cinábrio
+        "cor_botao_video_hover":        "#BC4836",  # hover vídeo
+        "cor_fonte_botoes":             "#FBF5E8",  # texto cor de papel
+        "cor_barra_de_pesquisa":        "#F6F0E3",  # painel claro da barra
+        "cor_texto_caixa_de_pesquisa":  "#26221D",  # texto da barra
+        "cor_de_fundo_dropdown":        "#F4EDDF",  # fundo da lista aberta
+        "cor_do_hover_dropdown":        "#DDCFB6",  # hover da lista
+        "cor_da_borda_botao_video":     "#7C2519",  # borda vídeo
+        "cor_da_borda_botao_audio":     "#2B2722",  # borda áudio
+        "cor_do_texto_magua":           "#453E35",  # marca d'água
+        "cor_progresso_fundo":          "#F6F0E3",  # trilho
+        "cor_progresso_barra":          "#A83A2A"   # barra de progresso
     }
 }
 
-# --- Temas de Vidro (Star Hunter, Komoki, Time Moves Slow, Forever Morning e Seamless) ---
+# --- Temas de Vidro (Star Hunter, Komoki, Time Moves Slow, Forever Morning, Seamless e Joint Landscape) ---
 # Nesses temas, cards, botões e painéis são de vidro translúcido, e a cena animada aparece por trás
 # Cada tema guarda aqui as cores do seu vidro, a janela principal e os diálogos montam os estilos a partir delas
 # ("bolha_1" = botões de áudio e secundários | "bolha_2" = botões de vídeo e principais)
@@ -388,6 +412,33 @@ VIDRO_TEMAS = {
         "desativado":       ("#66E2E9EE", "#A6384D5E", "#6E708BA0"),
         "cor_veu":          (238, 243, 247),
         "veu_dialogo":      135
+    },
+
+    "Joint Landscape": {
+        # Vidro cor de papel de arroz com borda de tinta diluída, bolhas de nanquim e de cinábrio, destaque em cinábrio
+        "painel":           "background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(252, 246, 234, 0.84), stop:0.45 rgba(243, 234, 216, 0.74), stop:1 rgba(248, 241, 226, 0.80)); border: 1px solid rgba(92, 82, 68, 0.55);",
+        "botao_topo":       "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(253, 248, 238, 0.92), stop:1 rgba(240, 230, 211, 0.86)); border: 1px solid rgba(92, 82, 68, 0.55);",
+        "botao_topo_hover": "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 252, 245, 0.98), stop:1 rgba(248, 240, 225, 0.95));",
+        "campo":            "rgba(253, 248, 238, 0.88)",
+        "campo_borda":      "rgba(92, 82, 68, 0.55)",
+        "destaque":         "rgba(168, 58, 42, 0.95)",
+        "selecao":          "#A83A2A",
+        "bolha_1":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(108, 100, 89, 0.96), stop:0.48 rgba(78, 72, 63, 0.96), stop:0.52 rgba(62, 56, 49, 0.96), stop:1 rgba(76, 69, 60, 0.97));",
+        "bolha_1_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(124, 115, 103, 0.98), stop:0.48 rgba(94, 86, 76, 0.98), stop:0.52 rgba(78, 71, 62, 0.98), stop:1 rgba(92, 84, 74, 0.98));",
+        "bolha_2":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(196, 84, 66, 0.97), stop:0.48 rgba(174, 62, 45, 0.96), stop:0.52 rgba(156, 50, 35, 0.96), stop:1 rgba(170, 60, 44, 0.97));",
+        "bolha_2_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(204, 92, 74, 0.98), stop:0.48 rgba(190, 74, 56, 0.98), stop:0.52 rgba(174, 62, 45, 0.98), stop:1 rgba(186, 72, 54, 0.98));",
+        "borda_bolha":      "rgba(38, 34, 29, 0.70)",
+        "aba":              "rgba(250, 243, 230, 0.84)",
+        "aba_hover":        "rgba(255, 251, 243, 0.96)",
+        "aba_borda":        "rgba(92, 82, 68, 0.55)",
+        "plasma":           ("#5A5349", "#8A4A38", "#B5402C"),     # da tinta ao carimbo
+        "plasma_claro":     ("#6E665B", "#9C5A47", "#C5513C"),
+        "trilho":           ((226, 215, 194, 235), (247, 240, 226, 235), (92, 82, 68, 200)),
+        "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(250, 244, 232, 0.98), stop:1 rgba(236, 226, 206, 0.98)); border: 1.5px solid rgba(92, 82, 68, 0.80);",
+        "menu_hover":       "rgba(168, 58, 42, 0.92)",
+        "desativado":       ("#99DDD2BD", "#B33A342C", "#80756A5A"),
+        "cor_veu":          (238, 229, 211),
+        "veu_dialogo":      178
     }
 }
 
@@ -580,6 +631,10 @@ def cores_desativado(cor):
     if estado.tema_atual in VIDRO_TEMAS:
         return VIDRO_TEMAS[estado.tema_atual]["desativado"]
 
+    # Frutiger Aero, texto e seta em cinza-azulado sobre o vidro cinza claro (veja 'aero.py')
+    if estado.tema_atual == "Frutiger Aero":
+        return "#B4C4D0", "#4A5F70", "#8296A6"
+
     brilho = QColor(cor["cor_fundo_janela"]).lightness()
     if brilho < 128:
         return "#3E434B", "#8D939C", "#555B64"
@@ -591,6 +646,10 @@ def icone_github(cor):
     return "github_branco.png" if QColor(cor["cor_fundo_janela"]).lightness() < 128 else "github.png"
 
 def estilo_desativado(cor):
+
+    # No Frutiger Aero, o vidro cinza é pintado pelo 'aero.py', então aqui só muda a cor do texto
+    if estado.tema_atual == "Frutiger Aero":
+        return "background: transparent; color: #4A5F70; border: 1px solid transparent;"
 
     # Mesmas cores acima em formato de stylesheet ('background' sobrescreve também os gradientes dos temas)
     fundo, texto, borda = cores_desativado(cor)

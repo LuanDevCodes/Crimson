@@ -25,13 +25,14 @@ from crimson import VERSAO_APP, TITULO_JANELA
 from crimson.config import EM_FLATPAK, lib_dir, temp_dir, registrar_erro
 from crimson.estado import estado
 from crimson.temas import TEMAS, VIDRO_TEMAS, aplicar_paleta_global, estilo_lista_dropdown, estilo_desativado, gradiente_plasma
+from crimson.aero import SEM_FUNDO, SEM_FUNDO_CARD, vestir_vidro
 from crimson.idiomas import DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA, idiomas_do_menu
 from crimson.icones import caminho_icons, carregar_icone_tematico
 from crimson.motor import (
     yt_dlp, DownloadPausado, baixar_midia, preparar_motor, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
     limpar_temp_antigo, EstimadorTempo, formatar_tempo, QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
 )
-from crimson.widgets import ComboBoxModerno, BarraProgressoModerna, WidgetFundoCrimson
+from crimson.widgets import ComboBoxModerno, BarraProgressoModerna, LabelProgresso, WidgetFundoCrimson
 from crimson.dialogos import (
     DialogoPlataformas, DialogoConfiguracoes, DialogoSequencial, caixa_mensagem, preencher_combo_qualidade
 )
@@ -373,7 +374,7 @@ class JanelaCrimson(QMainWindow):
         self.barra_progresso.setTextVisible(False)
         layout_progresso.addWidget(self.barra_progresso)
 
-        self.label_progresso = QLabel("")
+        self.label_progresso = LabelProgresso("")
         self.label_progresso.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.label_progresso.setObjectName("labelProgresso")
         layout_progresso.addWidget(self.label_progresso)
@@ -534,99 +535,42 @@ class JanelaCrimson(QMainWindow):
         self.barra_progresso.update()
 
         if estado.tema_atual == "Frutiger Aero":
-            # Cards translúcidos em vidro suave Frutiger Aero com borda celeste uniforme (sem borda branca que muda de cor)
-            estilo_card = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(235, 248, 255, 0.76), stop:0.5 rgba(210, 240, 255, 0.56), stop:1 rgba(190, 232, 255, 0.70));
-                border: 1.5px solid rgba(135, 200, 245, 0.80);
-                border-radius: 14px;
-            """
-            estilo_card_ctrl = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(235, 248, 255, 0.80), stop:0.5 rgba(210, 240, 255, 0.62), stop:1 rgba(190, 232, 255, 0.72));
-                border: 1.5px solid rgba(135, 200, 245, 0.80);
-                border-radius: 14px;
-            """
-            estilo_btn_topo = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(238, 249, 255, 0.94), stop:0.48 rgba(220, 242, 255, 0.90), stop:0.52 rgba(205, 235, 255, 0.86), stop:1 rgba(192, 228, 255, 0.92));
-                border: 1px solid rgba(110, 182, 235, 0.85);
-                border-radius: 12px;
-            """
-            estilo_btn_topo_hover = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(248, 253, 255, 0.98), stop:0.48 rgba(232, 247, 255, 0.95), stop:0.52 rgba(218, 241, 255, 0.92), stop:1 rgba(205, 235, 255, 0.96));
-                border: 1px solid rgba(110, 182, 235, 0.85);
-            """
-            estilo_url = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(225, 244, 255, 0.90), stop:0.5 rgba(235, 248, 255, 0.92), stop:1 rgba(242, 251, 255, 0.94));
-                color: #072F50;
-                border: 1.5px solid rgba(115, 195, 250, 0.85);
-                border-radius: 11px;
+            # Aqui os widgets só definem texto e espaçamento: o fundo fica transparente, pois o vidro é pintado pelo 'aero.py'
+            estilo_card = SEM_FUNDO_CARD
+            estilo_card_ctrl = SEM_FUNDO_CARD
+            estilo_btn_topo = SEM_FUNDO
+            estilo_btn_topo_hover = SEM_FUNDO
+            estilo_url = f"""
+                {SEM_FUNDO}
+                color: {cor["cor_texto_caixa_de_pesquisa"]};
+                placeholder-text-color: {cor["cor_texto_secundario"]};
                 padding: 0px 16px;
                 font-size: 14px;
                 font-weight: 500;
-                selection-background-color: #0088FF;
-                selection-color: #FFFFFF;
+                selection-background-color: {cor["cor_botao_audio"]};
+                selection-color: {cor["cor_fonte_botoes"]};
             """
-            estilo_url_focus = "border: 1.5px solid rgba(115, 195, 250, 0.85);"
-            estilo_dropdown_audio = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #48BAFF, stop:0.48 #22A2FF, stop:0.52 #0E8CF2, stop:1 #097CE0);
-                color: #FFFFFF;
-                border: 1px solid rgba(32, 140, 230, 0.90);
-                border-radius: 9px;
+            estilo_url_focus = SEM_FUNDO
+            estilo_dropdown_audio = f"""
+                {SEM_FUNDO}
+                color: {cor["cor_fonte_botoes"]};
                 padding: 4px 24px 4px 10px;
                 font-size: 12px;
                 font-weight: bold;
             """
-            estilo_dropdown_audio_hover = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #60C5FF, stop:0.48 #36ADFF, stop:0.52 #1C98FA, stop:1 #1288EB);
-                border: 1px solid rgba(32, 140, 230, 0.90);
-            """
-            estilo_dropdown_video = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #46DC70, stop:0.48 #2BC455, stop:0.52 #20B046, stop:1 #1A9E3D);
-                color: #FFFFFF;
-                border: 1px solid rgba(30, 168, 64, 0.90);
-                border-radius: 9px;
-                padding: 4px 24px 4px 10px;
-                font-size: 12px;
-                font-weight: bold;
-            """
-            estilo_dropdown_video_hover = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5CE482, stop:0.48 #3AD063, stop:0.52 #2BBE52, stop:1 #22AC47);
-                border: 1px solid rgba(30, 168, 64, 0.90);
-            """
-            estilo_btn_video = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #46DC70, stop:0.48 #2BC455, stop:0.52 #20B046, stop:1 #1A9E3D);
-                color: #FFFFFF;
-                border: 1px solid rgba(30, 168, 64, 0.90);
-                border-radius: 9px;
+            estilo_dropdown_audio_hover = SEM_FUNDO
+            estilo_dropdown_video = estilo_dropdown_audio
+            estilo_dropdown_video_hover = SEM_FUNDO
+            estilo_btn_video = f"""
+                {SEM_FUNDO}
+                color: {cor["cor_fonte_botoes"]};
                 padding: 6px 14px;
                 font-size: 13px;
                 font-weight: bold;
             """
-            estilo_btn_video_hover = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5CE482, stop:0.48 #3AD063, stop:0.52 #2BBE52, stop:1 #22AC47);
-                border: 1px solid rgba(30, 168, 64, 0.90);
-            """
-            estilo_btn_audio = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #48BAFF, stop:0.48 #22A2FF, stop:0.52 #0E8CF2, stop:1 #097CE0);
-                color: #FFFFFF;
-                border: 1px solid rgba(32, 140, 230, 0.90);
-                border-radius: 9px;
-                padding: 6px 14px;
-                font-size: 13px;
-                font-weight: bold;
-            """
-            estilo_btn_audio_hover = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #60C5FF, stop:0.48 #36ADFF, stop:0.52 #1C98FA, stop:1 #1288EB);
-                border: 1px solid rgba(32, 140, 230, 0.90);
-            """
-            estilo_barra = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(200, 235, 255, 0.75), stop:0.5 rgba(235, 248, 255, 0.90), stop:1 rgba(190, 230, 255, 0.80));
-                border: 1.5px solid rgba(115, 195, 250, 0.90);
-                border-radius: 9px;
-            """
-            estilo_barra_chunk = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #AFF4FF, stop:0.12 #52C5FF, stop:0.48 #1AA5FF, stop:0.52 #0087F0, stop:1 #006DCF);
-                border-radius: 7px;
-            """
+            estilo_btn_video_hover = SEM_FUNDO
+            estilo_btn_audio = estilo_btn_video
+            estilo_btn_audio_hover = SEM_FUNDO
             estilo_menu = """
                 background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(240, 250, 255, 0.96), stop:0.5 rgba(220, 244, 255, 0.92), stop:1 rgba(200, 238, 255, 0.96));
                 border: 1.5px solid rgba(135, 200, 245, 0.90);
@@ -634,15 +578,15 @@ class JanelaCrimson(QMainWindow):
                 padding: 5px;
             """
             estilo_menu_item = """
-                color: #0C2D48;
+                color: #062A4A;
                 padding: 7px 22px;
                 border-radius: 6px;
                 font-size: 13px;
                 font-weight: 500;
             """
             estilo_menu_hover = """
-                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #48BAFF, stop:0.48 #22A2FF, stop:0.52 #0E8CF2, stop:1 #097CE0);
-                color: #FFFFFF;
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #DDF0FD, stop:0.48 #99D1F8, stop:0.52 #55B2F3, stop:1 #74C0F5);
+                color: #062A4A;
             """
         elif estado.tema_atual == "Platinum Disc":
             # Estilo metálico em platina escovada, bordas em cromo e reflexos de alto contraste
@@ -1016,6 +960,12 @@ class JanelaCrimson(QMainWindow):
         # Só aplica o estilo se ele mudou: o Qt refaz o visual de todos os widgets a cada aplicação, mesmo com o texto igual
         if folha_estilo != self.styleSheet():
             self.setStyleSheet(folha_estilo)
+        # Espaço extra em volta das estatísticas do download nos temas com plaquinha, para ela não ficar cortada
+        if estado.tema_atual in ("Frutiger Aero", "Joint Landscape"):
+            self.label_progresso.setContentsMargins(0, 2, 0, 4)
+        else:
+            self.label_progresso.setContentsMargins(0, 0, 0, 0)
+        vestir_vidro(self)  # Liga o vidro no Frutiger Aero e desliga nos outros temas
 
         self.ajustar_tamanho_janela()
 

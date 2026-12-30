@@ -6,7 +6,7 @@ import random       # Usado para gerar posições e tamanhos aleatórios nas cen
 import math         # Usado nas oscilações suaves (seno) das cenas animadas
 import os           # Monta o caminho das fotos usadas nas cenas
 
-from PySide6.QtWidgets import QWidget, QComboBox, QProgressBar, QPushButton, QStyledItemDelegate
+from PySide6.QtWidgets import QWidget, QComboBox, QLabel, QProgressBar, QPushButton, QStyledItemDelegate
 from PySide6.QtCore import Qt, QPointF, QTimer, QRectF
 from PySide6.QtGui import (
     QColor, QCursor, QPainter, QPen, QPainterPath, QLinearGradient, QRadialGradient, QConicalGradient, QBrush,
@@ -16,6 +16,7 @@ from PySide6.QtGui import (
 from crimson.estado import estado
 from crimson.icones import caminho_icons
 from crimson.temas import TEMAS, VIDRO_TEMAS, cores_desativado
+from crimson.aero import CenaAero, pintar_barra_progresso, pintar_fundo_texto, pintar_interruptor
 
 class ComboBoxModerno(QComboBox):
 
@@ -151,15 +152,27 @@ class BarraProgressoModerna(QProgressBar):
 
         cor = TEMAS[estado.tema_atual]
 
-        # Fundo e borda do trilho conforme o tema
+        # Posição e largura da parte preenchida
+        largura_util = w - 4.0
+        if self.minimum() == 0 and self.maximum() == 0:
+            largura_chunk = max(90.0, largura_util * 0.32)
+            deslocamento = (largura_util - largura_chunk) * self._pos_indeterminada
+            ret_chunk = QRectF(2.0 + deslocamento, 2.0, largura_chunk, h - 4.0)
+        else:
+            val = max(self.minimum(), min(self.maximum(), self.value()))
+            faixa = self.maximum() - self.minimum()
+            fracao = (val - self.minimum()) / faixa if faixa > 0 else 0.0
+            largura_chunk = largura_util * fracao
+            ret_chunk = QRectF(2.0, 2.0, largura_chunk, h - 4.0)
+
+        # O Frutiger Aero tem uma barra de vidro própria (veja 'aero.py')
         if estado.tema_atual == "Frutiger Aero":
-            grad_trilho = QLinearGradient(0, 0, 0, h)
-            grad_trilho.setColorAt(0.0, QColor(200, 235, 255, 190))
-            grad_trilho.setColorAt(0.5, QColor(235, 248, 255, 230))
-            grad_trilho.setColorAt(1.0, QColor(190, 230, 255, 204))
-            brush_trilho = QBrush(grad_trilho)
-            pen_borda = QPen(QColor(115, 195, 250, 230), 1.5)
-        elif estado.tema_atual in VIDRO_TEMAS:
+            pintar_barra_progresso(painter, w, h, ret_chunk.x(), ret_chunk.width())
+            painter.end()
+            return
+
+        # Fundo e borda do trilho conforme o tema
+        if estado.tema_atual in VIDRO_TEMAS:
             # Temas de vidro com trilho translúcido, deixando a cena aparecer por trás
             topo, base, borda = VIDRO_TEMAS[estado.tema_atual]["trilho"]
             grad_trilho = QLinearGradient(0, 0, 0, h)
@@ -184,28 +197,8 @@ class BarraProgressoModerna(QProgressBar):
         painter.save()
         painter.setClipPath(caminho_capsula)
 
-        largura_util = w - 4.0
-        if self.minimum() == 0 and self.maximum() == 0:
-            largura_chunk = max(90.0, largura_util * 0.32)
-            deslocamento = (largura_util - largura_chunk) * self._pos_indeterminada
-            ret_chunk = QRectF(2.0 + deslocamento, 2.0, largura_chunk, h - 4.0)
-        else:
-            val = max(self.minimum(), min(self.maximum(), self.value()))
-            faixa = self.maximum() - self.minimum()
-            fracao = (val - self.minimum()) / faixa if faixa > 0 else 0.0
-            largura_chunk = largura_util * fracao
-            ret_chunk = QRectF(2.0, 2.0, largura_chunk, h - 4.0)
-
         if ret_chunk.width() > 0:
-            if estado.tema_atual == "Frutiger Aero":
-                grad_chunk = QLinearGradient(0, 0, 0, h)
-                grad_chunk.setColorAt(0.0, QColor("#AFF4FF"))
-                grad_chunk.setColorAt(0.12, QColor("#52C5FF"))
-                grad_chunk.setColorAt(0.48, QColor("#1AA5FF"))
-                grad_chunk.setColorAt(0.52, QColor("#0087F0"))
-                grad_chunk.setColorAt(1.0, QColor("#006DCF"))
-                brush_chunk = QBrush(grad_chunk)
-            elif estado.tema_atual in VIDRO_TEMAS:
+            if estado.tema_atual in VIDRO_TEMAS:
                 # Preenchimento em "plasma" com o gradiente ocupa a barra inteira, então a cor muda conforme o progresso
                 cores_plasma = VIDRO_TEMAS[estado.tema_atual]["plasma"]
                 grad_chunk = QLinearGradient(0, 0, w, 0)
@@ -236,6 +229,21 @@ class BarraProgressoModerna(QProgressBar):
         painter.drawPath(caminho_capsula)
         painter.end()
 
+class LabelProgresso(QLabel):
+
+    """
+    Texto com as estatísticas do download
+    No Joint Landscape, ganha uma plaquinha cor de papel atrás (a do Frutiger Aero é pintada pelo 'aero.py')
+    """
+
+    def paintEvent(self, event):
+        if estado.tema_atual == "Joint Landscape":
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pintar_fundo_texto(painter, self, QColor(250, 243, 230, 225), QColor(92, 82, 68, 140))
+            painter.end()
+        super().paintEvent(event)    # O texto é desenhado por cima, como em um QLabel normal
+
 class BotaoSwitchTema(QPushButton):
 
     """
@@ -259,6 +267,12 @@ class BotaoSwitchTema(QPushButton):
         ativo = self.isChecked()
         cor = TEMAS[estado.tema_atual]
 
+        # O Frutiger Aero tem um interruptor de vidro próprio (bloqueado, ele usa o cinza dos outros temas)
+        if estado.tema_atual == "Frutiger Aero" and self.isEnabled():
+            pintar_interruptor(painter, w, h, ativo)
+            painter.end()
+            return
+
         ret_trilho = QRectF(1.0, 1.0, w - 2.0, h - 2.0)
         caminho_trilho = QPainterPath()
         caminho_trilho.addRoundedRect(ret_trilho, raio - 1.0, raio - 1.0)
@@ -268,20 +282,6 @@ class BotaoSwitchTema(QPushButton):
             fundo_cinza, _, borda_cinza = cores_desativado(cor)
             brush_trilho = QBrush(QColor(fundo_cinza))
             pen_borda = QPen(QColor(borda_cinza), 1.2)
-        elif estado.tema_atual == "Frutiger Aero":
-            if ativo:
-                grad_trilho = QLinearGradient(0, 0, 0, h)
-                grad_trilho.setColorAt(0.0, QColor("#46DC70"))
-                grad_trilho.setColorAt(0.5, QColor("#24B84D"))
-                grad_trilho.setColorAt(1.0, QColor("#1A9E3D"))
-                pen_borda = QPen(QColor(24, 134, 52, 230), 1.3)
-            else:
-                grad_trilho = QLinearGradient(0, 0, 0, h)
-                grad_trilho.setColorAt(0.0, QColor(195, 230, 255, 210))
-                grad_trilho.setColorAt(0.5, QColor(225, 244, 255, 235))
-                grad_trilho.setColorAt(1.0, QColor(180, 222, 250, 220))
-                pen_borda = QPen(QColor(110, 182, 235, 220), 1.3)
-            brush_trilho = QBrush(grad_trilho)
         elif estado.tema_atual in VIDRO_TEMAS:
             vidro = VIDRO_TEMAS[estado.tema_atual]
             if ativo:
@@ -355,10 +355,11 @@ def colar_imagem(painter, x, y, imagem, escala_tela):
 
 FOTOS_ABERTAS = {}   # Fotos já lidas do disco, para cada janela nova não precisar abrir o arquivo de novo
 
-def cobrir_com_foto(arquivo, largura, altura, escala_tela):
+def cobrir_com_foto(arquivo, largura, altura, escala_tela, ancora=0.5):
 
     """
     Ajusta uma foto da pasta 'Icons' para cobrir a área inteira sem distorcer (o que sobra é cortado, mantendo o centro)
+    'ancora' escolhe o pedaço que aparece quando sobra largura (0 = esquerda, 0.5 = centro, 1 = direita)
     Devolve (imagem, x, y, escala): com eles, dá para achar um ponto da foto na tela (ex: a estrela que vai piscar)
     -> ponto na tela = x + ponto na foto * escala
     """
@@ -375,8 +376,8 @@ def cobrir_com_foto(arquivo, largura, altura, escala_tela):
 
     escala = max(largura / foto.width(), altura / foto.height())
     
-    x, y = (largura - foto.width() * escala) / 2, (altura - foto.height() * escala) / 2
-    
+    x, y = (largura - foto.width() * escala) * ancora, (altura - foto.height() * escala) / 2
+
     pronta = foto.scaled(
         math.ceil(foto.width() * escala * escala_tela), math.ceil(foto.height() * escala * escala_tela),
         Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
@@ -1180,10 +1181,156 @@ class CenaSeamless:
             r = floco["raio"] * ampliacao
             painter.drawEllipse(QPointF(floco["x"] * w, floco["y"] * h), r, r)
 
-# Cena de cada tema de vidro (usada no fundo da janela principal e dos diálogos)
+# --------------------------------------------------------------------------------------------------------------------
+# --- Cena do Tema Joint Landscape (pintura chinesa a nanquim, de Shen Zhou e Wen Zhengming) ---
+# --------------------------------------------------------------------------------------------------------------------
+
+class CenaJointLandscape:
+
+    """
+    Trecho de um rolo da dinastia Ming, começado por Shen Zhou e terminado pelo aluno dele, Wen Zhengming
+    -> Parte fixa: a pintura original, sem alterar as cores
+    -> Parte animada é um vento suave, que aparece como pinceladas claras e empurra as folhas que caem
+    """
+
+    # Cores das folhas: vermelho-cinábrio (como os carimbos das pinturas), um tom de outono e tinta nanquim
+    CORES_FOLHAS = ("#B03A28", "#B03A28", "#BF6A3C", "#3A352E")
+
+    def __init__(self):
+        sorteio = random.Random(5)  # Semente fixa: as folhas e o vento começam sempre nos mesmos lugares
+        self.tempo = 0
+        self.tamanho = None         # (largura, altura, escala da tela) para o qual a pintura foi preparada
+
+        self.folhas = []
+        for i in range(16):
+            self.folhas.append({
+                "x": sorteio.random(), "y": sorteio.random(),
+                "tamanho": sorteio.uniform(4.0, 7.5),
+                "queda": sorteio.uniform(0.0009, 0.0018),
+                "fase": sorteio.uniform(0, 6.28), "ritmo": sorteio.uniform(0.025, 0.05),
+                "giro": sorteio.uniform(0, 360),
+                "cor": QColor(self.CORES_FOLHAS[i % len(self.CORES_FOLHAS)])
+            })
+
+        # Sopros de vento: 'avanco' vai de 0 (começou) a 1 (sumiu), e os valores negativos são a espera entre um e outro
+        self.ventos = []
+        for i in range(3):
+            self.ventos.append({
+                "x": (0.42, 0.05, 0.30)[i], "y": (0.84, 0.70, 0.15)[i],
+                "tamanho": sorteio.uniform(0.8, 1.1), "avanco": -0.5 * i
+            })
+        self.tracos = (self._criar_traco(com_espiral=True), self._criar_traco(com_espiral=False))
+
+        # Desenho de uma folha: duas curvas que se encontram nas pontas (o tamanho é ajustado na hora de desenhar)
+        self.folha = QPainterPath(QPointF(-1, 0))
+        self.folha.quadTo(QPointF(-0.1, -0.75), QPointF(1, 0))
+        self.folha.quadTo(QPointF(-0.1, 0.55), QPointF(-1, 0))
+
+    def _criar_traco(self, com_espiral):
+
+        # Caminho de um sopro: uma onda suave que, no traço principal, termina enrolada (o jeito clássico de desenhar o vento)
+        # Os pontos são calculados uma vez só, com x indo de 0 a cerca de 0.4 (fração da largura da janela)
+        x, y, pontos = 0.0, 0.0 if com_espiral else 0.018, []
+        for i in range(100):
+            pontos.append((x, y))
+            parte = i / 100
+            direcao, passo = math.sin(parte * 7) * 0.22, 0.0055
+            if com_espiral and parte > 0.68:
+                volta = (parte - 0.68) / 0.32
+                direcao -= volta * 7.0                   # Vai virando para cima e para trás...
+                passo *= 1 - 0.75 * volta                # ...com passos cada vez menores, fechando a espiral
+            x += math.cos(direcao) * passo
+            y += math.sin(direcao) * passo
+        return pontos if com_espiral else pontos[12:78]
+
+    def avancar(self):
+
+        # Um passo da animação (chamado ~25 vezes por segundo)
+        self.tempo += 1
+        forca = 0.5 + 0.5 * math.sin(self.tempo * 0.012)    # O vento aumenta e diminui devagar (0 = calmo, 1 = mais forte)
+
+        for folha in self.folhas:
+            folha["fase"] += folha["ritmo"]
+            folha["giro"] += 0.4 + 1.0 * forca
+            folha["y"] += folha["queda"] * (1 - 0.35 * forca)
+            folha["x"] += 0.0003 + 0.0013 * forca + math.sin(folha["fase"]) * 0.0007
+            if folha["y"] > 1.04 or folha["x"] > 1.04:
+                # Saiu da tela, então volta pelo alto ou pelo lado esquerdo (de onde o vento vem)
+                if random.random() < 0.65:
+                    folha["x"], folha["y"] = random.uniform(-0.1, 0.9), -0.04
+                else:
+                    folha["x"], folha["y"] = -0.04, random.uniform(0.0, 0.7)
+
+        for vento in self.ventos:
+            vento["avanco"] += 0.004 + 0.003 * forca
+            if vento["avanco"] > 1:
+                vento["avanco"] = -random.uniform(0.2, 0.9)
+                vento["x"] = random.uniform(-0.05, 0.65)
+                vento["y"] = random.choice((random.uniform(0.08, 0.18), random.uniform(0.68, 0.90)))    # Longe dos cards
+                vento["tamanho"] = random.uniform(0.8, 1.1)
+
+    def _desenhar_vento(self, painter, vento, w, h):
+
+        # O pedaço visível corre ao longo do caminho, fino e transparente nas pontas, mais forte no meio
+        escala = vento["tamanho"] * min(w, h * 1.6)
+        visivel = 62
+        for pontos, forca in zip(self.tracos, (200, 130)):
+            fim = vento["avanco"] * (len(pontos) + visivel)
+            anterior = None
+            for i in range(max(0, int(fim - visivel)), min(len(pontos), int(fim))):
+                ponto = QPointF(vento["x"] * w + pontos[i][0] * escala, vento["y"] * h + pontos[i][1] * escala)
+                if anterior is not None:
+                    meio = math.sin((fim - i) / visivel * math.pi)
+                    caneta = QPen(QColor(255, 251, 240, max(0, int(forca * meio))), 0.7 + 1.6 * max(0, meio))
+                    caneta.setCapStyle(Qt.PenCapStyle.FlatCap)    # Pontas retas, para os pedacinhos não se sobreporem
+                    painter.setPen(caneta)
+                    painter.drawLine(anterior, ponto)
+                anterior = ponto
+
+    def desenhar(self, painter, w, h):
+        escala_tela = painter.device().devicePixelRatio()
+
+        # Ajusta a pintura ao tamanho da janela só quando ele muda (usa o lado direito dela, que deixa a rocha no centro)
+        if self.tamanho != (w, h, escala_tela):
+            self.pintura = QPixmap(math.ceil(w * escala_tela), math.ceil(h * escala_tela))
+            self.pintura.fill(QColor("#D9CDB6"))    # Cor de papel, aparece sozinha se o arquivo faltar
+            p = QPainter(self.pintura)
+            p.drawImage(0, 0, cobrir_com_foto("joint_landscape.jpg", w, h, escala_tela, ancora=1.0)[0])
+
+            # Névoa cor de papel atrás do título, no céu, para o texto não se perder nos galhos (330 x 62 px, no meio da janela)
+            p.scale(escala_tela, escala_tela)
+            p.translate(w / 2, 40)
+            p.scale(330 / 200, 62 / 200)      # Estica o círculo até virar uma faixa
+            nevoa = QRadialGradient(0, 0, 100)
+            nevoa.setColorAt(0.0, QColor(238, 229, 211, 225))
+            nevoa.setColorAt(0.6, QColor(238, 229, 211, 190))
+            nevoa.setColorAt(1.0, QColor(238, 229, 211, 0))
+            p.fillRect(QRectF(-100, -100, 200, 200), nevoa)
+            p.end()
+            self.tamanho = (w, h, escala_tela)
+        colar_imagem(painter, 0, 0, self.pintura, escala_tela)
+
+        for vento in self.ventos:
+            if vento["avanco"] > 0:
+                self._desenhar_vento(painter, vento, w, h)
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        ampliacao = max(1.0, min(w / 1000, 1.6))    # Folhas um pouco maiores em janelas grandes
+        for folha in self.folhas:
+            tamanho = folha["tamanho"] * ampliacao
+            painter.save()
+            painter.translate(folha["x"] * w, folha["y"] * h)
+            painter.rotate(folha["giro"])
+            # A largura muda conforme a folha balança, como se ela virasse de lado no ar
+            painter.scale(tamanho, tamanho * (0.35 + 0.65 * abs(math.cos(folha["fase"]))))
+            painter.setBrush(folha["cor"])
+            painter.drawPath(self.folha)
+            painter.restore()
+
+# Cena de cada tema com paisagem (usada no fundo da janela principal e dos diálogos)
 CENAS_TEMATICAS = {
-    "Star Hunter": CenaStarHunter, "Komoki": CenaKomoki, "Time Moves Slow": CenaTimeMovesSlow,
-    "Forever Morning": CenaForeverMorning, "Seamless": CenaSeamless
+    "Frutiger Aero": CenaAero, "Star Hunter": CenaStarHunter, "Komoki": CenaKomoki, "Time Moves Slow": CenaTimeMovesSlow,
+    "Forever Morning": CenaForeverMorning, "Seamless": CenaSeamless, "Joint Landscape": CenaJointLandscape
 }
 
 def pintar_fundo_cena(janela):
@@ -1201,6 +1348,12 @@ def pintar_fundo_cena(janela):
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     janela._cenas[estado.tema_atual].desenhar(painter, janela.width(), janela.height())
 
+    # O Frutiger Aero não está em VIDRO_TEMAS: o véu dele é branco e fraco, pois os textos já têm vidro atrás (veja 'aero.py')
+    if estado.tema_atual == "Frutiger Aero":
+        painter.fillRect(janela.rect(), QColor(234, 250, 255, 56))
+        painter.end()
+        return
+
     # Véu leve: nos diálogos, títulos e instruções ficam direto sobre a cena (sem card), e o véu garante a leitura
     # Cada tema pode pedir um véu mais forte com "veu_dialogo" (o padrão é 60) e outra cor com "cor_veu" (o padrão é preto)
     vidro = VIDRO_TEMAS[estado.tema_atual]
@@ -1208,13 +1361,13 @@ def pintar_fundo_cena(janela):
     painter.end()
 
 # --------------------------------------------------------------------------------------------------------------------
-# --- Superfície de Fundo Dinâmica & Efeito Frutiger Aero ---
+# --- Superfície de Fundo Dinâmica ---
 # --------------------------------------------------------------------------------------------------------------------
 
 class WidgetFundoCrimson(QWidget):
     """
     Widget central com suporte a renderização dinâmica
-    - 'Frutiger Aero': desenha gradiente celeste límpido, feixe solar e bolhas vítreas flutuantes
+    - 'Frutiger Aero': mostra uma paisagem dos anos 2000 com bolhas de vidro e brilhos na água (veja 'aero.py')
     - 'Platinum Disc': desenha uma superfície metálica de platina escovada com disco de sulcos concêntricos
       e reflexo anisotrópico em rotação contínua (estética vinil/CD de platina e cromo polido)
     - 'Star Hunter': mostra uma foto do espaço com estrelas cintilando e estrelas cadentes
@@ -1222,15 +1375,15 @@ class WidgetFundoCrimson(QWidget):
     - 'Time Moves Slow': mostra um pôr do sol na cidade em pixel art, com animações bem lentas
     - 'Forever Morning': mostra uma manhã no campo em pixel art, com nuvens passando e cometas cintilando
     - 'Seamless': mostra montanhas e pinheiros no inverno, com névoa passando e neve caindo
+    - 'Joint Landscape': mostra uma pintura chinesa a nanquim, com vento soprando e folhas caindo
     - Outros temas: preenchimento estático suave poupando 100% de CPU
     """
 
     # Temas que têm animação no fundo (os outros são estáticos e não gastam CPU)
-    TEMAS_ANIMADOS = ("Frutiger Aero", "Platinum Disc") + tuple(CENAS_TEMATICAS)
+    TEMAS_ANIMADOS = ("Platinum Disc",) + tuple(CENAS_TEMATICAS)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.bolhas = []
         self.angulo_platina = 0.0
         self.brilho_platina = 0.0
         # Uma cena para cada tema de vidro (ex: {"Star Hunter": CenaStarHunter(), "Komoki": CenaKomoki()})
@@ -1239,20 +1392,6 @@ class WidgetFundoCrimson(QWidget):
         self.timer.timeout.connect(self._atualizar_animacao)
         # Enquanto for True, a animação não começa (no Windows, a janela espera as fontes ficarem prontas, veja 'janela.py')
         self.esperando_fontes = False
-        self._inicializar_bolhas()
-
-    def _inicializar_bolhas(self):
-        self.bolhas = []
-        for _ in range(12):
-            self.bolhas.append({
-                "x": random.uniform(0.04, 0.96),
-                "y": random.uniform(0.0, 1.0),
-                "raio": random.uniform(10, 26),
-                "velocidade": random.uniform(0.0016, 0.0038),
-                "opacidade": random.uniform(0.35, 0.75),
-                "fase": random.uniform(0.0, 6.28),
-                "frequencia": random.uniform(0.03, 0.06)
-            })
 
     def sincronizar_tema(self):
         janela = self.window()
@@ -1271,14 +1410,7 @@ class WidgetFundoCrimson(QWidget):
             self.timer.stop()
             return
 
-        if estado.tema_atual == "Frutiger Aero":
-            for b in self.bolhas:
-                b["y"] -= b["velocidade"]
-                b["fase"] += b["frequencia"]
-                if b["y"] < -0.1:
-                    b["y"] = 1.08
-                    b["x"] = random.uniform(0.04, 0.96)
-        elif estado.tema_atual == "Platinum Disc":
+        if estado.tema_atual == "Platinum Disc":
             self.angulo_platina = (self.angulo_platina + 0.5) % 360.0
             self.brilho_platina += 0.04
         elif estado.tema_atual in self.cenas:
@@ -1290,47 +1422,7 @@ class WidgetFundoCrimson(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        if estado.tema_atual == "Frutiger Aero":
-            # Gradiente Celeste Frutiger Aero (Azul Céu -> Ciano Aquático -> Verde Fresco)
-            grad = QLinearGradient(0, 0, 0, self.height())
-            grad.setColorAt(0.0, QColor("#1C8BF4"))   # Azul celeste
-            grad.setColorAt(0.45, QColor("#56C8FF"))  # Ciano radiante
-            grad.setColorAt(0.82, QColor("#B3F5CE"))  # Verde água límpido
-            grad.setColorAt(1.0, QColor("#5DD64B"))   # Verde campestre vibrante
-            painter.fillRect(self.rect(), grad)
-
-            # Feixe de luz superior suave (efeito solar Frutiger Aero)
-            luz = QRadialGradient(self.width() * 0.5, -self.height() * 0.2, self.width() * 0.75)
-            luz.setColorAt(0.0, QColor(255, 255, 255, 95))
-            luz.setColorAt(0.5, QColor(255, 255, 255, 25))
-            luz.setColorAt(1.0, QColor(255, 255, 255, 0))
-            painter.fillRect(self.rect(), luz)
-
-            # Bolhas vítreas flutuantes com gradiente radial e reflexo especular
-            w = self.width()
-            h = self.height()
-            for b in self.bolhas:
-                bx = (b["x"] + math.sin(b["fase"]) * 0.018) * w
-                by = b["y"] * h
-                r = b["raio"]
-                op = b["opacidade"]
-
-                grad_bolha = QRadialGradient(bx - r * 0.3, by - r * 0.3, r * 1.3)
-                grad_bolha.setColorAt(0.0, QColor(255, 255, 255, int(220 * op)))
-                grad_bolha.setColorAt(0.35, QColor(255, 255, 255, int(50 * op)))
-                grad_bolha.setColorAt(0.75, QColor(0, 210, 255, int(65 * op)))
-                grad_bolha.setColorAt(1.0, QColor(255, 255, 255, int(140 * op)))
-
-                painter.setPen(QPen(QColor(255, 255, 255, int(170 * op)), 1.2))
-                painter.setBrush(QBrush(grad_bolha))
-                painter.drawEllipse(QPointF(bx, by), r, r)
-
-                # Ponto de reflexo superior vítreo
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(255, 255, 255, int(230 * op)))
-                painter.drawEllipse(QPointF(bx - r * 0.35, by - r * 0.35), r * 0.22, r * 0.15)
-
-        elif estado.tema_atual == "Platinum Disc":
+        if estado.tema_atual == "Platinum Disc":
             w = self.width()
             h = self.height()
             cx = w * 0.5

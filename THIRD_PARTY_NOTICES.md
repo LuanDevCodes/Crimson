@@ -67,6 +67,8 @@ The interface icons in `crimson/Icons/` (question mark, delete, play, pause, set
 ### Theme backgrounds
 The backgrounds below are based on photographs and artwork by the following authors, to whom I am grateful. They are not affiliated with Crimson.
 
+**Frutiger Aero** (`crimson/Icons/frutiger_aero.jpg`): [Good world sky 2817](https://commons.wikimedia.org/wiki/File:Good_world_sky_2817.jpg), by [YDK1122](https://commons.wikimedia.org/wiki/User:YDK1122), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The image file is unmodified (only renamed), the app crops, resizes and blurs it, and draws bubbles and sparkles over it.
+
 **Star Hunter** (`crimson/Icons/star_hunter.jpg`): [Webb Data Reveals Dark Matter (PIA26702)](https://images.nasa.gov/details/PIA26702), cropped and resized. Credit: NASA/STScI/J. DePasquale/A. Pagan.
 
 **Komoki** (`crimson/Icons/komoki_floresta.png`): [Dülmen, Göversheide -- 2015 -- 7718-22](https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_G%C3%B6versheide_--_2015_--_7718-22.jpg), by Dietmar Rabich, cropped, darkened, recolored and reduced to 48 colors. Both the original and this version are under **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**.
@@ -76,6 +78,8 @@ The backgrounds below are based on photographs and artwork by the following auth
 **Forever Morning** (`crimson/Icons/forever_*.png`): [Forever Morning parallax background](https://misoshiru-studio.itch.io/forever-morning-parallax-background-free), pixel art by [Misoshiru Studio](https://misoshiru-studio.itch.io/), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The image files are unmodified (only renamed), the app enlarges and animates the layers.
 
 **Seamless** (`crimson/Icons/seamless_*.png`): [Seamless HD landscape in parts](https://opengameart.org/content/seamless-hd-landscape-in-parts), by [PWL](https://opengameart.org/users/pwl), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The layers were cropped and two of them were merged, the app adds the sky gradient, the fog and the snow.
+
+**Joint Landscape** (`crimson/Icons/joint_landscape.jpg`): [Joint Landscape (合璧山水圖)](https://www.metmuseum.org/art/collection/search/39556), handscroll by Shen Zhou, finished by his pupil Wen Zhengming (ca. 1509 and 1546). Image from The Metropolitan Museum of Art, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:%E6%98%8E_%E6%B2%88%E5%91%A8_%EF%BC%8C_%E6%96%87%E5%BE%B5%E6%98%8E-%E5%90%88%E7%92%A7%E5%B1%B1%E6%B0%B4%E5%9C%96_%E5%8D%B7-Joint_Landscape_MET_DP235652.jpg), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The image was cropped and resized, the app adds the mist, the wind and the falling leaves.
 
 ---
 

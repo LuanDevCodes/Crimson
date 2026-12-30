@@ -11,16 +11,17 @@ from PySide6.QtWidgets import (
     QLineEdit, QFileDialog, QPlainTextEdit, QListWidget, QDialogButtonBox
 )
 from PySide6.QtCore import Qt, QSize, QTimer
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QIcon
 
 from crimson import TITULO_JANELA
 from crimson.config import registrar_erro, salvar_configuracoes
 from crimson.estado import estado
 from crimson.temas import TEMAS, VIDRO_TEMAS, estilo_lista_dropdown, estilo_desativado, icone_github
+from crimson.aero import SEM_FUNDO, SEM_FUNDO_CARD, FUNDO_DIALOGO, vestir_vidro
 from crimson.idiomas import idiomas_do_menu, NOMES_NATIVOS, DICIONARIO_IDIOMAS
 from crimson.icones import carregar_pixmap_icone, carregar_icone_tematico
 from crimson.motor import encerrar_processos_filhos, QUALIDADES_AUDIO, QUALIDADES_VIDEO
-from crimson.widgets import ComboBoxModerno, BotaoSwitchTema, pintar_fundo_cena
+from crimson.widgets import ComboBoxModerno, BotaoSwitchTema, CENAS_TEMATICAS, pintar_fundo_cena
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Pop-ups de Mensagem (Pergunta, Informação e Aviso) ---
@@ -269,6 +270,7 @@ class DialogoSequencial(QDialog):
         botoes.accepted.connect(janela.accept)
         botoes.rejected.connect(janela.reject)
         layout.addWidget(botoes)
+        vestir_vidro(janela)
 
         confirmado = janela.exec() == QDialog.DialogCode.Accepted
         janela.deleteLater()  # Depois de fechado, apaga o pop-up da memória
@@ -276,7 +278,7 @@ class DialogoSequencial(QDialog):
 
     def paintEvent(self, event):
         # Nos temas de vidro, o fundo da janela é a cena do tema (parada), e os painéis de vidro ficam por cima
-        if estado.tema_atual in VIDRO_TEMAS:
+        if estado.tema_atual in CENAS_TEMATICAS:
             pintar_fundo_cena(self)
         super().paintEvent(event)
 
@@ -292,11 +294,12 @@ class DialogoSequencial(QDialog):
 
         # Mesmo fundo e mesmos botões da janela de Configurações (com o brilho 3D nos temas Frutiger Aero e Platinum Disc)
         if estado.tema_atual == "Frutiger Aero":
-            estilo_fundo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #BEE5FF, stop:0.5 #DEF3FF, stop:1 #C2F2D7);"
-            estilo_btn_sec = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #48BAFF, stop:0.48 #22A2FF, stop:0.52 #0E8CF2, stop:1 #097CE0); color: #FFFFFF; border: 1px solid rgba(32, 140, 230, 0.90);"
-            estilo_btn_sec_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #60C5FF, stop:0.48 #36ADFF, stop:0.52 #1C98FA, stop:1 #1288EB); border: 1px solid rgba(32, 140, 230, 0.90);"
-            estilo_btn_prim = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #46DC70, stop:0.48 #2BC455, stop:0.52 #20B046, stop:1 #1A9E3D); color: #FFFFFF; border: 1px solid rgba(30, 168, 64, 0.90);"
-            estilo_btn_prim_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5CE482, stop:0.48 #3AD063, stop:0.52 #2BBE52, stop:1 #22AC47); border: 1px solid rgba(30, 168, 64, 0.90);"
+            # O vidro dos botões é pintado pelo 'aero.py', aqui eles só definem o texto
+            estilo_fundo = FUNDO_DIALOGO
+            estilo_btn_sec = SEM_FUNDO + f" color: {cor['cor_fonte_botoes']};"
+            estilo_btn_sec_hover = SEM_FUNDO
+            estilo_btn_prim = SEM_FUNDO + f" color: {cor['cor_fonte_botoes']};"
+            estilo_btn_prim_hover = SEM_FUNDO
         elif estado.tema_atual == "Platinum Disc":
             estilo_fundo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #222733, stop:0.5 #1A1E26, stop:1 #14171E);"
             estilo_btn_sec = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #647796, stop:0.48 #485975, stop:0.52 #37465F, stop:1 #435470); color: #FFFFFF; border: 1px solid #8FA3BF;"
@@ -319,6 +322,15 @@ class DialogoSequencial(QDialog):
 
         # Campo de links, vidro translúcido nos temas de vidro, cor sólida nos outros temas
         fundo_campo = VIDRO_TEMAS[estado.tema_atual]["campo"] if estado.tema_atual in VIDRO_TEMAS else cor["cor_barra_de_pesquisa"]
+        dica_campo = ""
+        
+        if estado.tema_atual == "Frutiger Aero":
+            fundo_campo = "rgba(255, 255, 255, 0.80)"
+            dica_campo = f"placeholder-text-color: {cor['cor_texto_secundario']};"
+
+        # Folga dos lados do contador, para o texto não encostar na borda da plaquinha de vidro
+        folga = 10 if estado.tema_atual == "Frutiger Aero" else 0
+        self.lbl_contador.setContentsMargins(folga, 0, folga, 0)
 
         self.setStyleSheet(f"""
             QDialog {{
@@ -344,6 +356,7 @@ class DialogoSequencial(QDialog):
             QPlainTextEdit#campoLinks, QListWidget#listaLinks {{
                 background-color: {fundo_campo};
                 color: {cor["cor_texto_caixa_de_pesquisa"]};
+                {dica_campo}
                 border: 1px solid {cor["cor_borda_card"]};
                 border-radius: 10px;
                 padding: 8px;
@@ -373,6 +386,7 @@ class DialogoSequencial(QDialog):
                 {estilo_btn_prim_hover}
             }}
         """)
+        vestir_vidro(self)
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Janela Modal: Plataformas Suportadas ---
@@ -428,7 +442,7 @@ class DialogoPlataformas(QDialog):
     def paintEvent(self, event):
         
         # Nos temas de vidro, o fundo da janela é a cena do tema (parada), e os painéis de vidro ficam por cima
-        if estado.tema_atual in VIDRO_TEMAS:
+        if estado.tema_atual in CENAS_TEMATICAS:
             pintar_fundo_cena(self)
         super().paintEvent(event)
 
@@ -437,15 +451,18 @@ class DialogoPlataformas(QDialog):
         self.setWindowTitle(TITULO_JANELA)  # Barra com o título fixo do app (o nome da janela já aparece no título interno)
         self.lbl_titulo.setText(DICIONARIO_IDIOMAS["plataformas_titulo"][estado.idioma_atual])
         self.botao_lista_oficial.setText(DICIONARIO_IDIOMAS["plataformas_texto"][estado.idioma_atual])
-        self.botao_lista_oficial.setIcon(carregar_icone_tematico(icone_github(cor), cor_hex=None))
+        # No Joint Landscape, a janela é clara mas este botão é escuro, então o ícone precisa ser o branco
+        icone_lista = "github_branco.png" if estado.tema_atual == "Joint Landscape" else icone_github(cor)
+        self.botao_lista_oficial.setIcon(carregar_icone_tematico(icone_lista, cor_hex=None))
         self.lbl_aviso.setText(DICIONARIO_IDIOMAS["plataformas_aviso"][estado.idioma_atual])
 
         estilo_aviso = ""  # Por padrão o aviso fica direto sobre o fundo, sem painel
         if estado.tema_atual == "Frutiger Aero":
-            estilo_fundo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #BEE5FF, stop:0.5 #DEF3FF, stop:1 #C2F2D7);"
-            estilo_card = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(235, 248, 255, 0.78), stop:0.5 rgba(210, 240, 255, 0.58), stop:1 rgba(190, 232, 255, 0.72)); border: 1.5px solid rgba(135, 200, 245, 0.80); border-radius: 14px;"
-            estilo_btn = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(238, 249, 255, 0.94), stop:0.5 rgba(215, 240, 255, 0.88), stop:1 rgba(195, 230, 255, 0.92)); color: #0C2D48; border: 1px solid rgba(110, 182, 235, 0.85); border-radius: 10px; padding: 8px 16px; font-weight: bold;"
-            estilo_btn_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(248, 253, 255, 0.98), stop:0.5 rgba(228, 246, 255, 0.95), stop:1 rgba(208, 238, 255, 0.96)); border: 1px solid rgba(80, 165, 230, 0.95);"
+            # O vidro é pintado pelo 'aero.py', aqui os widgets só definem o texto
+            estilo_fundo = FUNDO_DIALOGO
+            estilo_card = SEM_FUNDO_CARD
+            estilo_btn = SEM_FUNDO + f" color: {cor['cor_do_texto']}; padding: 8px 16px; font-weight: bold;"
+            estilo_btn_hover = SEM_FUNDO
         elif estado.tema_atual == "Platinum Disc":
             estilo_fundo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #222733, stop:0.5 #1A1E26, stop:1 #14171E);"
             estilo_card = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(46, 54, 68, 0.90), stop:0.5 rgba(34, 40, 52, 0.84), stop:1 rgba(24, 28, 38, 0.92)); border: 1px solid rgba(162, 185, 215, 0.85); border-radius: 14px;"
@@ -458,7 +475,7 @@ class DialogoPlataformas(QDialog):
             estilo_btn_hover = botao_vidro(1, hover=True)
             
             # Nestes temas, o aviso cai sobre a cidade ou os pinheiros da paisagem, então ganha um painel de vidro próprio para a leitura
-            if estado.tema_atual in ("Time Moves Slow", "Forever Morning", "Seamless"):
+            if estado.tema_atual in ("Time Moves Slow", "Forever Morning", "Seamless", "Joint Landscape"):
                 estilo_aviso = painel_vidro() + " padding: 6px 12px;"
         else:
             estilo_fundo = f"background-color: {cor['cor_fundo_janela']};"
@@ -499,6 +516,7 @@ class DialogoPlataformas(QDialog):
                 {estilo_aviso}
             }}
         """)
+        vestir_vidro(self)
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Janela Modal: Configurações e Sobre ---
@@ -582,6 +600,7 @@ class DialogoConfiguracoes(QDialog):
         # Card de Preferências
         self.card_prefs = QFrame()
         self.card_prefs.setObjectName("cardInterno")
+        self.card_prefs.setProperty("semVidro", True)  # No Frutiger Aero, este quadro não aparece (veja 'aero.py')
         layout_prefs = QVBoxLayout(self.card_prefs)
         layout_prefs.setContentsMargins(20, 20, 20, 22)
         layout_prefs.setSpacing(10)
@@ -972,7 +991,7 @@ class DialogoConfiguracoes(QDialog):
     def paintEvent(self, event):
         
         # Nos temas de vidro, o fundo da janela é a cena do tema (parada), e os painéis de vidro ficam por cima
-        if estado.tema_atual in VIDRO_TEMAS:
+        if estado.tema_atual in CENAS_TEMATICAS:
             pintar_fundo_cena(self)
         super().paintEvent(event)
 
@@ -1031,6 +1050,14 @@ class DialogoConfiguracoes(QDialog):
         self.botao_limpar.setIcon(carregar_icone_tematico("limpar.png", cor_hex=cor["cor_fonte_botoes"]))
         self.botao_pasta.setIcon(carregar_icone_tematico("folder.png", cor_hex=cor["cor_fonte_botoes"]))
         self.botao_limpar_pasta.setIcon(carregar_icone_tematico("reload.png", cor_hex=cor["cor_fonte_botoes"]))
+
+        # No Joint Landscape, os botões bloqueados ficam cor de papel, então o ícone claro sumiria: bloqueado, ele fica escuro
+        if estado.tema_atual == "Joint Landscape":
+            for botao, arquivo in ((self.botao_limpar, "limpar.png"), (self.botao_pasta, "folder.png"), (self.botao_limpar_pasta, "reload.png")):
+                icone = QIcon(botao.icon())
+                icone.addPixmap(carregar_pixmap_icone(arquivo, (96, 96), cor["cor_texto_secundario"], 0.6), QIcon.Mode.Disabled)
+                botao.setIcon(icone)
+
         pix_comm = carregar_pixmap_icone("comunidade.png", tamanho=(72, 72), cor_hex=cor["cor_do_texto"])
         if not pix_comm.isNull():
             self.icone_comunidade.setPixmap(pix_comm)
@@ -1046,17 +1073,18 @@ class DialogoConfiguracoes(QDialog):
         self.dropdown_tema.update()
 
         if estado.tema_atual == "Frutiger Aero":
-            estilo_fundo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #BEE5FF, stop:0.5 #DEF3FF, stop:1 #C2F2D7);"
-            estilo_card = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(235, 248, 255, 0.78), stop:0.5 rgba(210, 240, 255, 0.58), stop:1 rgba(190, 232, 255, 0.72)); border: 1.5px solid rgba(135, 200, 245, 0.80); border-radius: 14px;"
-            estilo_tab = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(238, 249, 255, 0.94), stop:0.48 rgba(220, 242, 255, 0.90), stop:0.52 rgba(205, 235, 255, 0.86), stop:1 rgba(192, 228, 255, 0.92)); color: #0C2D48; border: 1px solid rgba(110, 182, 235, 0.85); border-radius: 9px;"
-            estilo_tab_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(248, 253, 255, 0.98), stop:0.48 rgba(232, 247, 255, 0.95), stop:0.52 rgba(218, 241, 255, 0.92), stop:1 rgba(205, 235, 255, 0.96)); color: #0C2D48; border: 1px solid rgba(110, 182, 235, 0.85);"
-            estilo_tab_selected = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #46DC70, stop:0.48 #2BC455, stop:0.52 #20B046, stop:1 #1A9E3D); color: #FFFFFF; border: 1px solid rgba(30, 168, 64, 0.90); border-radius: 9px;"
-            estilo_combo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #48BAFF, stop:0.48 #22A2FF, stop:0.52 #0E8CF2, stop:1 #097CE0); color: #FFFFFF; border: 1px solid rgba(32, 140, 230, 0.90); border-radius: 9px; padding: 4px 30px 4px 14px;"
-            estilo_combo_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #60C5FF, stop:0.48 #36ADFF, stop:0.52 #1C98FA, stop:1 #1288EB); border: 1px solid rgba(32, 140, 230, 0.90);"
-            estilo_btn_sec = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #48BAFF, stop:0.48 #22A2FF, stop:0.52 #0E8CF2, stop:1 #097CE0); color: #FFFFFF; border: 1px solid rgba(32, 140, 230, 0.90); border-radius: 10px; padding: 8px 18px;"
-            estilo_btn_sec_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #60C5FF, stop:0.48 #36ADFF, stop:0.52 #1C98FA, stop:1 #1288EB); border: 1px solid rgba(32, 140, 230, 0.90);"
-            estilo_btn_prim = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #46DC70, stop:0.48 #2BC455, stop:0.52 #20B046, stop:1 #1A9E3D); color: #FFFFFF; border: 1px solid rgba(30, 168, 64, 0.90); border-radius: 10px; padding: 8px 22px;"
-            estilo_btn_prim_hover = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #5CE482, stop:0.48 #3AD063, stop:0.52 #2BBE52, stop:1 #22AC47); border: 1px solid rgba(30, 168, 64, 0.90);"
+            # O vidro é pintado pelo 'aero.py', aqui os widgets só definem o texto e o espaçamento
+            estilo_fundo = FUNDO_DIALOGO
+            estilo_card = SEM_FUNDO_CARD
+            estilo_tab = SEM_FUNDO + f" color: {cor['cor_do_texto']};"
+            estilo_tab_hover = SEM_FUNDO + " color: #0B63C4;"
+            estilo_tab_selected = SEM_FUNDO + f" color: {cor['cor_fonte_botoes']};"
+            estilo_combo = SEM_FUNDO + f" color: {cor['cor_fonte_botoes']}; padding: 4px 30px 4px 14px;"
+            estilo_combo_hover = SEM_FUNDO
+            estilo_btn_sec = SEM_FUNDO + f" color: {cor['cor_fonte_botoes']}; padding: 8px 18px;"
+            estilo_btn_sec_hover = SEM_FUNDO
+            estilo_btn_prim = SEM_FUNDO + f" color: {cor['cor_fonte_botoes']}; padding: 8px 22px;"
+            estilo_btn_prim_hover = SEM_FUNDO
         elif estado.tema_atual == "Platinum Disc":
             estilo_fundo = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #222733, stop:0.5 #1A1E26, stop:1 #14171E);"
             estilo_card = "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(46, 54, 68, 0.90), stop:0.5 rgba(34, 40, 52, 0.84), stop:1 rgba(24, 28, 38, 0.92)); border: 1px solid rgba(162, 185, 215, 0.85); border-radius: 14px;"
@@ -1096,6 +1124,11 @@ class DialogoConfiguracoes(QDialog):
             estilo_btn_sec_hover = f"background-color: {cor['cor_botao_audio_hover']};"
             estilo_btn_prim = f"background-color: {cor['cor_botao_video']}; color: {cor['cor_fonte_botoes']}; border: 1px solid {cor['cor_da_borda_botao_video']}; border-radius: 10px; padding: 8px 22px;"
             estilo_btn_prim_hover = f"background-color: {cor['cor_botao_video_hover']};"
+
+        # Campo da pasta padrão: de vidro no Frutiger Aero, cor sólida nos outros temas
+        fundo_campo = "transparent" if estado.tema_atual == "Frutiger Aero" else cor["cor_barra_de_pesquisa"]
+        borda_campo = "transparent" if estado.tema_atual == "Frutiger Aero" else cor["cor_borda_card"]
+        dica_campo = f"placeholder-text-color: {cor['cor_texto_secundario']};" if estado.tema_atual == "Frutiger Aero" else ""
 
         folha_estilo = f"""
             QDialog {{
@@ -1211,9 +1244,10 @@ class DialogoConfiguracoes(QDialog):
                 background-color: {cor["cor_do_hover_dropdown"]};
             }}
             QLineEdit#campoPasta {{
-                background-color: {cor["cor_barra_de_pesquisa"]};
+                background-color: {fundo_campo};
                 color: {cor["cor_texto_caixa_de_pesquisa"]};
-                border: 1px solid {cor["cor_borda_card"]};
+                {dica_campo}
+                border: 1px solid {borda_campo};
                 border-radius: 8px;
                 padding: 2px 10px;
                 font-family: 'Segoe UI', 'Ubuntu', 'Arial', sans-serif;
@@ -1226,3 +1260,4 @@ class DialogoConfiguracoes(QDialog):
         # Só aplica se mudou (ao salvar, a janela principal já chama esta função, e o segundo passe seria trabalho repetido)
         if folha_estilo != self.styleSheet():
             self.setStyleSheet(folha_estilo)
+        vestir_vidro(self)
