@@ -112,6 +112,10 @@ except Exception as erro_import_ytdlp:
         shutil.rmtree(path_yt_dlp, ignore_errors=True)
     import yt_dlp
 
+# Peças do yt-dlp usadas pelas etapas de conversão do Crimson (importadas depois de escolher qual yt-dlp usar)
+from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+from yt_dlp.utils import PostProcessingError
+
 # Pasta raiz do projeto (um nível acima de 'crimson/'); dentro do .exe do PyInstaller é a pasta temporária do executável
 caminho_base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -308,8 +312,17 @@ def localizar_arquivo_final(info, nome_temporario):
 
 # Qualidades disponíveis (valores internos, salvos no JSON)
 # Áudio: taxa de bits em kbps | Vídeo: altura máxima em pixels | "melhor" = a maior que o site oferecer
-QUALIDADES_AUDIO = ["melhor", "320", "192", "128"]
-QUALIDADES_VIDEO = ["melhor", "2160", "1440", "1080", "720", "480", "360"]
+QUALIDADES_AUDIO = ["melhor", "320", "256", "192", "128", "96", "64", "48"]
+QUALIDADES_VIDEO = ["melhor", "4320", "2160", "1440", "1080", "720", "480", "360", "240", "144"]
+
+# Formatos disponíveis, na ordem em que aparecem na tela (os mais comuns primeiro)
+FORMATOS_AUDIO = ["mp3", "m4a", "aac", "opus", "ogg", "flac", "alac", "wav", "aiff"]
+FORMATOS_VIDEO = ["mp4", "mkv", "webm", "mov", "gif"]
+
+def extensao_do_formato(formato):
+
+    # Quase sempre a extensão é o próprio nome do formato, a exceção é o alac, que é guardado em arquivos '.m4a'
+    return "m4a" if formato == "alac" else formato
 
 def arquivos_da_playlist(pasta_playlist):
 
@@ -449,7 +462,9 @@ class AcompanhaConversao:
         if d['status'] == 'started' and not etapa.startswith(('Fixup', 'MoveFiles')):
             self.encerrar()
             duracao = (d.get('info_dict') or {}).get('duration')
-            
+            if duracao and etapa == 'CriarGif':
+                duracao = min(duracao, CriarGifPP.SEGUNDOS)    # O GIF usa só o começo do vídeo
+
             if duracao:
                 self.parar = threading.Event()
                 threading.Thread(target=self.acompanhar, args=(self.parar, duracao), daemon=True).start()
@@ -480,6 +495,210 @@ class AcompanhaConversao:
                 return    # Cancelado: quem encerra a conversão é a janela, aqui só paro de acompanhar
             except OSError:
                 pass      # O FFmpeg ainda não criou o arquivo
+
+# --- Etapas de Conversão (rodam depois do download, usando o FFmpeg) ---
+# Elas são 'postprocessors' do yt-dlp: ele chama 'run' quando o arquivo termina de baixar
+# 'run' devolve duas coisas: a lista de arquivos que podem ser apagados e as informações do download atualizadas
+
+class EtapaConversao(FFmpegPostProcessor):
+
+    # Base das três etapas abaixo, com a parte que é igual em todas elas
+    def converter(self, origem, destino, opcoes, opcoes_entrada=()):
+
+        # Grava em um arquivo provisório e só dá o nome final quando termina. Assim, se faltar espaço no meio,
+        # não sobra um arquivo pela metade que pareceria pronto ao continuar o download
+        nome, extensao = os.path.splitext(destino)
+        provisorio = f"{nome}.temp{extensao}"
+        try:
+            self.real_run_ffmpeg([(origem, list(opcoes_entrada))], [(provisorio, opcoes)])
+        except Exception:
+            if os.path.exists(provisorio):
+                os.remove(provisorio)
+            raise
+        os.replace(provisorio, destino)
+
+class ConverterAudioPP(EtapaConversao):
+
+    """
+    Extrai o áudio e converte para o formato escolhido
+    O yt-dlp tem uma etapa parecida, mas ela não gera aiff, e quem pede alac ou aac recebe outro tipo de arquivo
+    """
+
+    # Formato: (codec que o FFmpeg usa, nome desse codec dentro do arquivo, opção de melhor qualidade)
+    # Os formatos sem perda (flac, alac, wav e aiff) não têm opção de qualidade, pois guardam o som inteiro
+    CODECS = {
+        "mp3":  ("libmp3lame", "mp3", ["-q:a", "0"]),
+        "m4a":  ("aac", "aac", ["-q:a", "4"]),
+        "aac":  ("aac", "aac", ["-q:a", "4"]),
+        "opus": ("libopus", "opus", ["-b:a", "160k"]),
+        "ogg":  ("libvorbis", "vorbis", ["-q:a", "10"]),
+        "flac": ("flac", "flac", None),
+        "alac": ("alac", "alac", None),
+        "wav":  ("pcm_s16le", "pcm_s16le", None),
+        "aiff": ("pcm_s16be", "pcm_s16be", None)
+    }
+
+    def __init__(self, formato, qualidade):
+        super().__init__()
+        self.formato = formato
+        self.qualidade = qualidade    # "melhor" ou a taxa em kbps (ex: "192")
+
+    def run(self, info):
+        origem = info["filepath"]
+        codec, nome_codec, melhor = self.CODECS[self.formato]
+        dados = self.get_metadata_object(origem)
+        audio = next((faixa for faixa in dados.get("streams", []) if faixa.get("codec_type") == "audio"), None)
+        if audio is None:
+            raise PostProcessingError("this media has no audio stream")
+
+        # Taxa atual em kbps (alguns arquivos só informam a taxa total, que serve quando não há vídeo junto)
+        taxa_atual = float(audio.get("bit_rate") or 0) / 1000
+        if not taxa_atual and len(dados["streams"]) == 1:
+            taxa_atual = float(dados.get("format", {}).get("bit_rate") or 0) / 1000
+
+        # Se o som já está no formato certo, só copia, pois converter de novo perderia qualidade sem necessidade
+        # A exceção é quando a taxa atual é bem maior que a pedida (a folga de 25% cobre as variações normais)
+        copiar = audio.get("codec_name") == nome_codec
+        if copiar and melhor and self.qualidade != "melhor" and taxa_atual > int(self.qualidade) * 1.25:
+            copiar = False
+
+        extensao = extensao_do_formato(self.formato)
+        if copiar and info["ext"] == extensao and len(dados["streams"]) == 1:
+            return [], info    # Já está pronto (ex: playlist retomada)
+
+        if copiar:
+            opcoes = ["-c:a", "copy"]
+        else:
+            opcoes = ["-c:a", codec]
+            if melhor and self.qualidade == "melhor":
+                opcoes += melhor
+            elif melhor:
+                taxa = int(self.qualidade)
+                if self.formato in ("opus", "ogg"):
+                    # Estes dois recusam taxas altas demais para a quantidade de canais (ex: 320 kbps em som mono)
+                    taxa = min(taxa, 160 * int(audio.get("channels") or 2))
+                opcoes += ["-b:a", f"{taxa}k"]
+            if self.formato in ("opus", "ogg"):
+                opcoes += ["-ar", "48000"]    # Amostragem aceita em todas as taxas
+
+        destino = os.path.splitext(origem)[0] + "." + extensao
+        self.converter(origem, destino, ["-map", "0:a:0", "-vn", *opcoes])
+
+        info["filepath"], info["ext"] = destino, extensao
+        return [origem] if origem != destino else [], info
+
+class AjustarVideoPP(EtapaConversao):
+
+    """
+    Troca a "embalagem" do vídeo para o formato escolhido, sem refazer a imagem nem o som (leva segundos)
+    Quando a troca é impossível ou o tamanho pedido não existe, anota em 'ressalvas' para a janela avisar no final
+    """
+
+    # O que cada embalagem aceita: (imagem, som). O mkv aceita tudo, então não precisa estar aqui
+    ACEITA = {
+        "mp4":  (("h264", "hevc", "av1", "vp9", "mpeg4"), ("aac", "mp3", "opus", "ac3", "eac3", "flac", "alac")),
+        "webm": (("vp8", "vp9", "av1"), ("opus", "vorbis")),
+        "mov":  (("h264", "hevc", "mpeg4"), ("aac", "mp3", "alac", "ac3"))
+    }
+
+    def __init__(self, formato, qualidade, ressalvas):
+        super().__init__()
+        self.formato = formato
+        self.qualidade = qualidade
+        self.ressalvas = ressalvas
+
+    def cabe(self, extensao, faixas):
+
+        # Diz se todas as faixas de imagem e som do arquivo são aceitas pela embalagem
+        if extensao == "mkv":
+            return True
+        imagens, sons = self.ACEITA[extensao]
+        return all(faixa.get("codec_name") in (imagens if faixa["codec_type"] == "video" else sons) for faixa in faixas)
+
+    def run(self, info):
+        origem = info["filepath"]
+        faixas = [
+            faixa for faixa in self.get_metadata_object(origem).get("streams", [])
+            if faixa.get("codec_type") in ("video", "audio") and not (faixa.get("disposition") or {}).get("attached_pic")
+        ]
+
+        # Tenta o formato pedido, depois o mp4, se nenhum servir, o arquivo fica como o site entregou
+        for extensao in (self.formato, "mp4"):
+            if info["ext"] == extensao:
+                break
+            if self.cabe(extensao, faixas):
+                destino = os.path.splitext(origem)[0] + "." + extensao
+                opcoes = ["-map", "0:v?", "-map", "0:a?", "-c", "copy"]
+                if extensao in ("mp4", "mov"):
+                    opcoes += ["-movflags", "+faststart"]    # O vídeo abre mais rápido quando é enviado para a internet
+                self.converter(origem, destino, opcoes)
+                info["filepath"], info["ext"] = destino, extensao
+                break
+
+        ressalva = {}
+        if info["ext"] != self.formato:
+            ressalva["formato"] = (self.formato, info["ext"])
+        entregue = self.conferir_tamanho(faixas)
+        if entregue:
+            ressalva["tamanho"] = (f"{self.qualidade}p", f"{entregue}p")
+        if ressalva:
+            self.ressalvas.append(ressalva)
+
+        return [origem] if info["filepath"] != origem else [], info
+
+    def conferir_tamanho(self, faixas):
+
+        """
+        Devolve o tamanho entregue (ex: 720) se ele for diferente do pedido, ou None se estiver certo
+        -> O lado menor é a medida principal, assim um vídeo em pé de 1080 x 1920 também é 1080p
+        -> Um filme de 1920 x 816 também é 1080p, só que mais largo, por isso o lado maior conta como alternativa
+        """
+
+        imagem = next((faixa for faixa in faixas if faixa["codec_type"] == "video"), None)
+        if self.qualidade == "melhor" or not imagem or not imagem.get("width") or not imagem.get("height"):
+            return None
+
+        pedido = int(self.qualidade)
+        menor, maior = sorted((imagem["width"], imagem["height"]))
+        equivalente = max(menor, round(maior * 9 / 16))    # Tamanho que este vídeo teria se fosse 16:9
+        if menor > pedido * 1.05:
+            equivalente = menor        # Só existia maior que o pedido
+        elif equivalente >= pedido * 0.95:
+            return None                # A folga de 5% cobre medidas quebradas, como 1918 x 1078
+
+        # Mostra o nome conhecido (ex: 720) quando a medida é quase igual a ele
+        for conhecido in QUALIDADES_VIDEO[1:]:
+            if abs(equivalente - int(conhecido)) <= int(conhecido) * 0.05:
+                return int(conhecido)
+        return equivalente
+
+class CriarGifPP(EtapaConversao):
+
+    """
+    Transforma o começo do vídeo em um GIF sem som
+    O GIF comprime muito mal, então a duração, o tamanho e os quadros por segundo são limitados
+    """
+
+    SEGUNDOS = 15    # Duração máxima
+    LADO = 480       # Tamanho máximo do lado maior, em pixels
+    QUADROS = 12     # Quadros por segundo
+
+    def run(self, info):
+        origem = info["filepath"]
+        if info["ext"] == "gif":
+            return [], info    # Já está pronto (ex: playlist retomada)
+        destino = os.path.splitext(origem)[0] + ".gif"
+
+        # O GIF só tem 256 cores: 'palettegen' escolhe as melhores para este vídeo, e 'paletteuse' pinta com elas
+        filtro = (
+            f"fps={self.QUADROS},scale='min({self.LADO},iw)':'min({self.LADO},ih)':force_original_aspect_ratio=decrease:flags=lanczos,"
+            "split[a][b];[a]palettegen[cores];[b][cores]paletteuse"
+        )
+        # O limite de tempo vai na entrada, para o FFmpeg nem ler o resto do vídeo
+        self.converter(origem, destino, ["-an", "-vf", filtro, "-loop", "0"], opcoes_entrada=["-t", str(self.SEGUNDOS)])
+
+        info["filepath"], info["ext"] = destino, "gif"
+        return [origem], info
 
 class PausaEntreVideos:
 
@@ -603,7 +822,7 @@ def criar_espera(hook_progresso):
         return 0  # 0 = a espera já foi feita aqui, o yt-dlp não precisa esperar mais nada
     return esperar
 
-def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None, pausar_antes=False):
+def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None, pausar_antes=False, ressalvas=None):
 
     """
     Baixa a mídia na pasta temporária e devolve uma LISTA de tuplas (caminho_do_arquivo, titulo)
@@ -611,10 +830,13 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     -> Playlist (com o switch ligado): um item para cada vídeo baixado
     'falhas' é uma lista opcional onde anoto os erros dos vídeos da playlist que não puderam ser baixados
     'pausar_antes' faz uma pausa aleatória antes do download (usado nos links da fila depois do primeiro)
+    'ressalvas' é uma lista opcional onde anoto os vídeos entregues em formato ou tamanho diferente do pedido
     """
 
     if falhas is None:
         falhas = []
+    if ressalvas is None:
+        ressalvas = []
 
     # Links comuns do Vimeo passam a usar o player embutido, que não exige login
     url = converter_link_vimeo(url)
@@ -717,33 +939,46 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     # Se o usuário escolheu áudio, configuro para extrair o áudio
     if tipo == 'audio':
         ydl_opts['format'] = 'bestaudio/best'  # Pega a melhor qualidade de áudio
-        # No yt-dlp, '0' significa a melhor qualidade variável (VBR); valores como '320' são a taxa de bits em kbps
-        # (formatos sem perda, como wav e flac, ignoram esse valor)
-        qualidade_audio = '0' if qualidade == "melhor" else qualidade
-        ydl_opts['postprocessors'] = [{
-            'key': 'FFmpegExtractAudio',
-            'preferredcodec': formato,
-            'preferredquality': qualidade_audio,
-        }]
-        # Avisa o yt-dlp da extensão final: assim, ao retomar uma playlist, ele reconhece os áudios
-        # que já foram convertidos e não baixa tudo de novo
-        ydl_opts['final_ext'] = formato
+        etapa_final = ConverterAudioPP(formato, qualidade)
+
+    # GIF: usa só um pedaço pequeno e sem som do vídeo, então baixa uma versão pequena e sem áudio
+    elif formato == 'gif':
+        ydl_opts['format'] = 'bestvideo/best'
+        ydl_opts['format_sort'] = ['lang', 'res:360']
+        etapa_final = CriarGifPP()
 
     # Se o usuário escolheu vídeo, configuro para baixar vídeo e áudio juntos
-    elif tipo == 'video':
-        # Força o download de formatos que sejam naturalmente compatíveis
+    else:
+        # Dá preferência a imagem e som que cabem na embalagem escolhida
         # evitando que o FFmpeg precise re-renderizar o vídeo (poupando 100% de CPU)
-        # Limite de altura (ex: '[height<=1080]'); vazio quando a escolha é a melhor qualidade
-        limite = '' if qualidade == "melhor" else f'[height<={qualidade}]'
-
-        # O '/best' no final é a última alternativa: se nada respeitar o limite, baixa o que existir em vez de falhar
-        if formato == 'mp4':
-            ydl_opts['format'] = f'bestvideo{limite}[ext=mp4]+bestaudio[ext=m4a]/bestvideo{limite}+bestaudio/best{limite}/best'
+        # O '/' separa as alternativas: se o site não tiver a primeira, o yt-dlp tenta a próxima
+        qualquer = 'bestvideo+bestaudio/best'
+        if formato == 'mp4' and qualidade == "melhor":
+            ydl_opts['format'] = f'bestvideo[ext=mp4]+bestaudio[ext=m4a]/{qualquer}'
+        elif formato == 'webm':
+            imagem, som = '[vcodec~="^(vp|av0?1)"]', '[acodec~="^(opus|vorbis)"]'
+            ydl_opts['format'] = f'bestvideo{imagem}+bestaudio{som}/best{imagem}{som}/{qualquer}'
+        elif formato == 'mov':
+            imagem, som = '[vcodec~="^(avc|h264)"]', '[acodec~="^(mp4a|aac|mp3)"]'
+            ydl_opts['format'] = f'bestvideo{imagem}+bestaudio{som}/best{imagem}{som}/{qualquer}'
         else:
-            ydl_opts['format'] = f'bestvideo{limite}+bestaudio/best{limite}/best'
+            ydl_opts['format'] = qualquer
+
+        if qualidade != "melhor":
+            # 'res:1080' escolhe o tamanho mais próximo abaixo de 1080 e, se não houver, o menor acima dele
+            # (a medida é o lado menor da imagem, então vídeos em pé também funcionam)
+            ydl_opts['format_sort'] = ['lang', f'res:{qualidade}']
+            if formato == 'mp4':
+                ydl_opts['format_sort'].append('ext:mp4:m4a')    # No mesmo tamanho, prefere o que já é mp4
 
         # O merge_output_format diz ao FFmpeg apenas para juntar o áudio e o vídeo (Muxing)
-        ydl_opts['merge_output_format'] = formato
+        # O webm só é usado se os dois couberem nele, senão junta em mp4. O mov sai do mp4, na etapa 'AjustarVideoPP'
+        ydl_opts['merge_output_format'] = {'webm': 'webm/mp4', 'mov': 'mp4'}.get(formato, formato)
+        etapa_final = AjustarVideoPP(formato, qualidade, ressalvas)
+
+    # Avisa o yt-dlp da extensão final: assim, ao retomar uma playlist, ele reconhece os arquivos
+    # que já foram convertidos e não baixa tudo de novo
+    ydl_opts['final_ext'] = extensao_do_formato(formato)
 
     # Evita exibir a URL bruta no terminal para proteger tokens/links privado
     print(f"[*] Preparando para baixar mídia ({tipo} - {formato})...")
@@ -758,6 +993,7 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     # Inicializa o yt-dlp com as configurações preparadas e dispara o download
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.add_post_processor(etapa_final)    # Roda depois que o download (e a junção de imagem e som) termina
             info = ydl.extract_info(url, download=True)
     finally:
         conversao.encerrar()  # Também em caso de erro ou cancelamento no meio da conversão

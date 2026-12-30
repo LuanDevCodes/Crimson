@@ -30,7 +30,8 @@ from crimson.idiomas import DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA, idioma
 from crimson.icones import caminho_icons, carregar_icone_tematico
 from crimson.motor import (
     yt_dlp, DownloadPausado, baixar_midia, preparar_motor, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
-    limpar_temp_antigo, EstimadorTempo, formatar_tempo, QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
+    limpar_temp_antigo, EstimadorTempo, formatar_tempo, extensao_do_formato, FORMATOS_AUDIO, FORMATOS_VIDEO,
+    QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
 )
 from crimson.widgets import ComboBoxModerno, BarraProgressoModerna, LabelProgresso, WidgetFundoCrimson
 from crimson.dialogos import (
@@ -125,6 +126,10 @@ class JanelaCrimson(QMainWindow):
         # Playlist: erros dos vídeos que não puderam ser baixados e o total de vídeos (para o resumo final)
         self._falhas_playlist = []
         self._total_playlist = 0
+
+        # Vídeos entregues em formato ou tamanho diferente do pedido: os do link atual e a soma de todos os links da fila
+        self._ressalvas_atuais = []
+        self._ressalvas = []
 
         # Downloads cancelados enquanto a thread ainda terminava: a própria thread apaga os temporários ao sair
         self._limpar_ao_sair = set()
@@ -277,7 +282,8 @@ class JanelaCrimson(QMainWindow):
 
         self.dropdown_audio = ComboBoxModerno()
         self.dropdown_audio.setObjectName("dropdownAudio")
-        self.dropdown_audio.addItems(["mp3", "m4a", "wav", "flac"])
+        self.dropdown_audio.addItems(FORMATOS_AUDIO)
+        self.dropdown_audio.setMaxVisibleItems(5)  # Mostra 5 e rola o resto, para a lista não sair da janela
         self.dropdown_audio.setFixedHeight(38)
         self.dropdown_audio.setFixedWidth(106)
         self.dropdown_audio.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -324,7 +330,8 @@ class JanelaCrimson(QMainWindow):
 
         self.dropdown_video = ComboBoxModerno()
         self.dropdown_video.setObjectName("dropdownVideo")
-        self.dropdown_video.addItems(["mp4", "mkv", "webm"])
+        self.dropdown_video.addItems(FORMATOS_VIDEO)
+        self.dropdown_video.currentTextChanged.connect(self.atualizar_dropdowns_qualidade)  # O GIF bloqueia a qualidade
         self.dropdown_video.setFixedHeight(38)
         self.dropdown_video.setFixedWidth(106)
         self.dropdown_video.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -523,7 +530,9 @@ class JanelaCrimson(QMainWindow):
             preencher_combo_qualidade(combo, valores, tipo, valor)
 
             # Só fica clicável quando a qualidade é livre e não há download em andamento
-            combo.setEnabled(not fixada and estado.estado_download == "parado")
+            # O GIF tem tamanho fixo (veja 'CriarGifPP' no motor.py), então com ele a qualidade do vídeo também trava
+            gif = tipo == "video" and self.dropdown_video.currentText() == "gif"
+            combo.setEnabled(not fixada and not gif and estado.estado_download == "parado")
 
     def aplicar_tema(self):
         cor = TEMAS[estado.tema_atual]
@@ -1304,7 +1313,7 @@ class JanelaCrimson(QMainWindow):
             formato = self.dropdown_audio.currentText()
             qualidade = self.dropdown_qualidade_audio.currentData()
             botao_ativo = self.botao_baixar_audio
-            nome_sugerido = f"audio.{formato}"
+            nome_sugerido = f"audio.{extensao_do_formato(formato)}"
         else:
             formato = self.dropdown_video.currentText()
             qualidade = self.dropdown_qualidade_video.currentData()
@@ -1312,7 +1321,8 @@ class JanelaCrimson(QMainWindow):
             nome_sugerido = f"video.{formato}"
 
         # Filtro neutro para todos os idiomas e localização nativa da pasta Downloads
-        filtro_arquivo = f"{formato.upper()} (*.{formato})"
+        extensao = extensao_do_formato(formato)
+        filtro_arquivo = f"{formato.upper()} (*.{extensao})"
         pasta_downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
         if not pasta_downloads or not os.path.exists(pasta_downloads):
             pasta_downloads = os.path.join(os.path.expanduser('~'), 'Downloads')
@@ -1356,8 +1366,8 @@ class JanelaCrimson(QMainWindow):
             if not caminho_completo:
                 return
 
-            if not caminho_completo.lower().endswith(f".{formato}"):
-                caminho_completo += f".{formato}"
+            if not caminho_completo.lower().endswith(f".{extensao}"):
+                caminho_completo += f".{extensao}"
 
         # Se o arquivo já existia, o próprio diálogo já pediu a confirmação de substituição ao usuário,
         # e o arquivo antigo será substituído quando o download terminar (ver mover_para_destino)
@@ -1375,6 +1385,7 @@ class JanelaCrimson(QMainWindow):
         # A lista de falhas só recomeça numa fila nova; ao retomar, as falhas anteriores continuam no resumo
         if self._indice_fila == 0:
             self._falhas_fila = []
+            self._ressalvas = []
 
         self.botao_baixar_audio.setEnabled(False)
         self.botao_baixar_video.setEnabled(False)
@@ -1405,6 +1416,7 @@ class JanelaCrimson(QMainWindow):
         self._estimador.recomecar()
         self._em_conversao = False
         self._arquivos_pendentes = []
+        self._ressalvas_atuais = []
 
         self.botao_pausar.setEnabled(True)
         self.botao_continuar.setEnabled(False)
@@ -1453,6 +1465,7 @@ class JanelaCrimson(QMainWindow):
             # ao continuar não baixa de novo: vai direto para a mudança dos arquivos que sobraram
             if not self._arquivos_pendentes:
                 falhas = []
+                ressalvas = []
                 self._arquivos_pendentes = baixar_midia(
                     estado.url_atual,
                     estado.tipo_atual,
@@ -1463,8 +1476,10 @@ class JanelaCrimson(QMainWindow):
                     baixar_playlist=estado.playlist_atual,
                     falhas=falhas,
                     # Na fila, a partir do segundo link há uma pausa aleatória antes de baixar (espaça os pedidos)
-                    pausar_antes=bool(estado.fila_urls) and self._indice_fila > 0
+                    pausar_antes=bool(estado.fila_urls) and self._indice_fila > 0,
+                    ressalvas=ressalvas
                 )
+                self._ressalvas_atuais = ressalvas
                 # Playlist: guarda quantos vídeos falharam e o total, para o resumo no final
                 self._falhas_playlist = falhas
                 self._total_playlist = len(self._arquivos_pendentes) + len(falhas)
@@ -1524,7 +1539,15 @@ class JanelaCrimson(QMainWindow):
 
         # Sem pasta de destino, vale o caminho escolhido na janela "Salvar como"
         if not estado.pasta_destino_atual:
-            return estado.caminho_salvamento_atual
+            escolhido = estado.caminho_salvamento_atual
+            nome, extensao_pedida = os.path.splitext(escolhido)
+            extensao_real = os.path.splitext(arquivo_final)[1]
+
+            # Vídeo entregue em outro formato (ex: pediu webm e veio mp4): o arquivo leva a extensão verdadeira
+            # No Flatpak o app só pode gravar exatamente no caminho escolhido, então lá o nome não muda
+            if extensao_real.lower() != extensao_pedida.lower() and not EM_FLATPAK:
+                return self.caminho_disponivel(os.path.dirname(escolhido), os.path.basename(nome), extensao_real)
+            return escolhido
 
         # Com pasta de destino, o nome vem do título (sem caracteres proibidos em nomes de arquivo)
         # e a extensão vem do arquivo real que o yt-dlp gerou
@@ -1571,6 +1594,10 @@ class JanelaCrimson(QMainWindow):
 
     def finalizar_com_sucesso(self, tipo, formato):
 
+        # Soma as ressalvas deste link às dos anteriores (fora da fila, a lista começa sempre vazia)
+        self._ressalvas += self._ressalvas_atuais
+        self._ressalvas_atuais = []
+
         # Na fila: passa direto para o próximo link, sem pop-up (o resumo aparece só no final)
         if estado.fila_urls:
             self.proximo_item_fila()
@@ -1584,7 +1611,15 @@ class JanelaCrimson(QMainWindow):
                 DICIONARIO_IDIOMAS["msg_aviso_titulo"][estado.idioma_atual],
                 DICIONARIO_IDIOMAS["msg_playlist_falhas"][estado.idioma_atual].format(
                     falhas=len(self._falhas_playlist), total=self._total_playlist
-                )
+                ) + self.texto_ressalvas(self._total_playlist)
+            )
+        elif self._ressalvas:
+            # Tudo foi baixado, mas algum vídeo saiu em formato ou tamanho diferente do pedido
+            caixa_mensagem(
+                self,
+                QMessageBox.Icon.Warning,
+                DICIONARIO_IDIOMAS["msg_ressalva_titulo"][estado.idioma_atual],
+                DICIONARIO_IDIOMAS["msg_sucesso_texto"][estado.idioma_atual] + self.texto_ressalvas(self._total_playlist)
             )
         else:
             QMessageBox.information(
@@ -1595,6 +1630,24 @@ class JanelaCrimson(QMainWindow):
         self._falhas_playlist = []
         self.restaurar_botoes()
         self.entrada_url.clear()
+
+    def texto_ressalvas(self, total):
+
+        # Explica o que saiu diferente do pedido, para juntar no fim da mensagem de conclusão (vazio se deu tudo certo)
+        # -> Um vídeo só: diz qual formato ou tamanho foi entregue
+        # -> Playlist ou fila: diz apenas quantos vídeos, para o aviso ser um só
+        if not self._ressalvas:
+            return ""
+        if total > 1:
+            texto = DICIONARIO_IDIOMAS["msg_ressalva_varios"][estado.idioma_atual]
+            return "\n\n" + texto.format(quantos=len(self._ressalvas), total=total)
+
+        partes = []
+        for tipo in ("formato", "tamanho"):
+            if tipo in self._ressalvas[0]:
+                pedido, entregue = self._ressalvas[0][tipo]
+                partes.append(DICIONARIO_IDIOMAS[f"msg_ressalva_{tipo}"][estado.idioma_atual].format(pedido=pedido, entregue=entregue))
+        return "\n\n" + "\n\n".join(partes)
 
     # ------------------------------------------------------------------
     # --- Arquivamento Sequencial (Fila de Downloads) ---
@@ -1633,6 +1686,9 @@ class JanelaCrimson(QMainWindow):
         titulo = DICIONARIO_IDIOMAS["msg_sucesso_titulo"][estado.idioma_atual]
         texto = DICIONARIO_IDIOMAS["msg_sucesso_texto"][estado.idioma_atual]
         icone = QMessageBox.Icon.Information
+        if self._ressalvas:
+            icone = QMessageBox.Icon.Warning
+            titulo = DICIONARIO_IDIOMAS["msg_ressalva_titulo"][estado.idioma_atual]
         if self._falhas_fila:
             # Com falhas, o título vira "Aviso" (e não "Sucesso", que seria estranho se todos falhassem)
             icone = QMessageBox.Icon.Warning
@@ -1640,6 +1696,7 @@ class JanelaCrimson(QMainWindow):
             lista = "\n".join(f"• {link[:80]}" for link in self._falhas_fila[:10])
             texto = DICIONARIO_IDIOMAS["seq_resumo_falhas"][estado.idioma_atual].format(falhas=len(self._falhas_fila), total=total)
             texto += f"\n\n{lista}"
+        texto += self.texto_ressalvas(total)
 
         estado.fila_urls = []
         estado.fila_proximo = 0

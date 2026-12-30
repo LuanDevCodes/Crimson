@@ -23,15 +23,15 @@ class EstadoApp:
 
         # Opções da aba Avançado (o .get com valor padrão protege quem ainda tem um config.json antigo)
         self.baixar_playlist = bool(config_atual.get("baixar_playlist", False))
-        self.qualidade_audio = config_atual.get("qualidade_audio", "livre")  # "livre", "melhor", "320", "192" ou "128"
-        self.qualidade_video = config_atual.get("qualidade_video", "livre")  # "livre", "melhor", "2160", "1440", "1080", "720", "480" ou "360"
+        self.qualidade_audio = config_atual.get("qualidade_audio", "livre")  # "livre", "melhor" ou a taxa em kbps (de "320" a "48")
+        self.qualidade_video = config_atual.get("qualidade_video", "livre")  # "livre", "melhor" ou o tamanho em pixels (de "4320" a "144")
         self.pasta_padrao = config_atual.get("pasta_padrao", "")  # Vazio = sem pasta padrão (abre o "Salvar como")
 
         # Validação, valores estranhos (ex: config.json editado à mão) voltam para o padrão
         # (o idioma e o tema já são conferidos no idiomas.py, aqui só garanto que são textos)
-        if self.qualidade_audio not in ("livre", "melhor", "320", "192", "128"):
+        if self.qualidade_audio not in ("livre", "melhor", "320", "256", "192", "128", "96", "64", "48"):
             self.qualidade_audio = "livre"
-        if self.qualidade_video not in ("livre", "melhor", "2160", "1440", "1080", "720", "480", "360"):
+        if self.qualidade_video not in ("livre", "melhor", "4320", "2160", "1440", "1080", "720", "480", "360", "240", "144"):
             self.qualidade_video = "livre"
         if not isinstance(self.pasta_padrao, str):
             self.pasta_padrao = ""
