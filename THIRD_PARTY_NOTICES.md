@@ -64,6 +64,19 @@ The interface icons in `crimson/Icons/` (question mark, delete, play, pause, set
 ### Application icon
 `crimson/Icons/Crimson.svg` and `crimson/Icons/Crimson.png` were created by LuanDevCodes and are distributed under the same license as Crimson (GPL-3.0-or-later).
 
+### Theme backgrounds
+The backgrounds below are based on photographs and artwork by the following authors, to whom I am grateful. They are not affiliated with Crimson.
+
+**Star Hunter** (`crimson/Icons/star_hunter.jpg`): [Webb Data Reveals Dark Matter (PIA26702)](https://images.nasa.gov/details/PIA26702), cropped and resized. Credit: NASA/STScI/J. DePasquale/A. Pagan.
+
+**Komoki** (`crimson/Icons/komoki_floresta.png`): [Dülmen, Göversheide -- 2015 -- 7718-22](https://commons.wikimedia.org/wiki/File:D%C3%BClmen,_G%C3%B6versheide_--_2015_--_7718-22.jpg), by Dietmar Rabich, cropped, darkened, recolored and reduced to 48 colors. Both the original and this version are under **[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)**.
+
+**Time Moves Slow** (`crimson/Icons/time_moves_slow.png`): [Sunset Oasis](https://www.flickr.com/photos/13907834@N00/6848818478), by MSVG, licensed under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), cropped, darkened and reduced to 48 colors.
+
+**Forever Morning** (`crimson/Icons/forever_*.png`): [Forever Morning parallax background](https://misoshiru-studio.itch.io/forever-morning-parallax-background-free), pixel art by [Misoshiru Studio](https://misoshiru-studio.itch.io/), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The image files are unmodified (only renamed), the app enlarges and animates the layers.
+
+**Seamless** (`crimson/Icons/seamless_*.png`): [Seamless HD landscape in parts](https://opengameart.org/content/seamless-hd-landscape-in-parts), by [PWL](https://opengameart.org/users/pwl), dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The layers were cropped and two of them were merged, the app adds the sky gradient, the fog and the snow.
+
 ---
 
 ## 3. FFmpeg (pre-compiled Windows executable only)

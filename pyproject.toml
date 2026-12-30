@@ -41,4 +41,4 @@ crimson = "crimson.main:main"
 include = ["crimson*"]
 
 [tool.setuptools.package-data]
-crimson = ["Icons/*.png", "Icons/*.svg"]
+crimson = ["Icons/*.png", "Icons/*.jpg", "Icons/*.svg"]

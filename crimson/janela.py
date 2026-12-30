@@ -25,7 +25,7 @@ from crimson import VERSAO_APP, TITULO_JANELA
 from crimson.config import EM_FLATPAK, lib_dir, temp_dir, registrar_erro
 from crimson.estado import estado
 from crimson.temas import TEMAS, VIDRO_TEMAS, aplicar_paleta_global, estilo_lista_dropdown, estilo_desativado, gradiente_plasma
-from crimson.idiomas import DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA
+from crimson.idiomas import DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA, idiomas_do_menu
 from crimson.icones import caminho_icons, carregar_icone_tematico
 from crimson.motor import (
     yt_dlp, DownloadPausado, baixar_midia, preparar_motor, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
@@ -164,6 +164,7 @@ class JanelaCrimson(QMainWindow):
         # alfabetos, ele monta as fontes reserva (usadas quando falta uma letra na primeira), e isso trava a tela por ~170 ms
         # Medir uma palavra com essa lista obriga o Qt a fazer isso agora, e não no primeiro clique na engrenagem
         QFontMetrics(QFont(["Segoe UI", "Ubuntu", "Arial"])).horizontalAdvance("Crimson")
+        idiomas_do_menu()  # Também procura as fontes dos alfabetos raros, para o menu de idiomas não esperar por elas depois
 
         # A animação do fundo ficou parada até aqui para essa travada não aparecer como um tranco, ela começa depois (esse flick estava me deixando doido)
         self.widget_central.esperando_fontes = False
@@ -781,7 +782,7 @@ class JanelaCrimson(QMainWindow):
                 font-size: 14px;
                 font-weight: 500;
                 selection-background-color: {vidro["selecao"]};
-                selection-color: #FFFFFF;
+                selection-color: {cor["cor_fonte_botoes"]};
             """
             estilo_url_focus = f"border: 1.5px solid {vidro['destaque']};"
 
@@ -795,7 +796,7 @@ class JanelaCrimson(QMainWindow):
 
             estilo_dropdown_audio = f"""
                 {bolha_audio}
-                color: #FFFFFF;
+                color: {cor["cor_fonte_botoes"]};
                 {borda_bolha}
                 border-radius: 9px;
                 padding: 4px 24px 4px 10px;
@@ -805,7 +806,7 @@ class JanelaCrimson(QMainWindow):
             estilo_dropdown_audio_hover = bolha_audio_hover + borda_bolha_hover
             estilo_dropdown_video = f"""
                 {bolha_video}
-                color: #FFFFFF;
+                color: {cor["cor_fonte_botoes"]};
                 {borda_bolha}
                 border-radius: 9px;
                 padding: 4px 24px 4px 10px;
@@ -815,7 +816,7 @@ class JanelaCrimson(QMainWindow):
             estilo_dropdown_video_hover = bolha_video_hover + borda_bolha_hover
             estilo_btn_audio = f"""
                 {bolha_audio}
-                color: #FFFFFF;
+                color: {cor["cor_fonte_botoes"]};
                 {borda_bolha}
                 border-radius: 9px;
                 padding: 6px 14px;
@@ -825,7 +826,7 @@ class JanelaCrimson(QMainWindow):
             estilo_btn_audio_hover = bolha_audio_hover + borda_bolha_hover
             estilo_btn_video = f"""
                 {bolha_video}
-                color: #FFFFFF;
+                color: {cor["cor_fonte_botoes"]};
                 {borda_bolha}
                 border-radius: 9px;
                 padding: 6px 14px;
@@ -857,7 +858,7 @@ class JanelaCrimson(QMainWindow):
             """
             estilo_menu_hover = f"""
                 background: {vidro["menu_hover"]};
-                color: #FFFFFF;
+                color: {cor["cor_fonte_botoes"]};
             """
         else:
             hover_bg_menu = cor["cor_botao_audio"] if estado.tema_atual in ("Dark", "Matcha") else cor["cor_botao_video"]

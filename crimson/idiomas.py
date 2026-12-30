@@ -4,6 +4,8 @@
 
 import unicodedata  # Usado para ordenar os nomes nativos ignorando acentos (ex: 'Čeština' fica junto do 'C')
 
+from PySide6.QtGui import QFont, QTextLayout  # Usados para saber se o sistema tem fonte para um alfabeto
+
 from crimson import VERSAO_APP
 from crimson.estado import estado
 from crimson.temas import TEMAS
@@ -12,6 +14,7 @@ from crimson.temas import TEMAS
 IDIOMAS_SUPORTADOS = [
     "Amharic",
     "Arabic",
+    "Azerbaijani",
     "Bambara",
     "Bengali",
     "Bulgarian",
@@ -29,13 +32,17 @@ IDIOMAS_SUPORTADOS = [
     "German",
     "Greek",
     "Gujarati",
+    "Haitian Creole",
     "Hausa",
     "Hindi",
     "Hungarian",
+    "Igbo",
     "Indonesian",
     "Italian",
     "Japanese",
     "Kannada",
+    "Kazakh",
+    "Khmer",
     "Korean",
     "Latin",
     "Latvian",
@@ -75,6 +82,7 @@ IDIOMAS_SUPORTADOS = [
 NOMES_NATIVOS = {
     "Amharic":             "አማርኛ",
     "Arabic":              "العربية",
+    "Azerbaijani":         "Azərbaycanca",
     "Bambara":             "Bamanankan",
     "Bengali":             "বাংলা",
     "Bulgarian":           "Български",
@@ -92,13 +100,17 @@ NOMES_NATIVOS = {
     "German":              "Deutsch",
     "Greek":               "Ελληνικά",
     "Gujarati":            "ગુજરાતી",
+    "Haitian Creole":      "Kreyòl ayisyen",
     "Hausa":               "Hausa",
     "Hindi":               "हिन्दी",
     "Hungarian":           "Magyar",
+    "Igbo":                "Igbo",
     "Indonesian":          "Bahasa Indonesia",
     "Italian":             "Italiano",
     "Japanese":            "日本語",
     "Kannada":             "ಕನ್ನಡ",
+    "Kazakh":              "Қазақша",
+    "Khmer":               "ខ្មែរ",
     "Korean":              "한국어",
     "Latin":               "Latina",
     "Latvian":             "Latviešu",
@@ -143,6 +155,36 @@ def chave_ordem_nativa(idioma):
 
 # Ordem em que os idiomas aparecem no menu das configurações
 IDIOMAS_ORDEM_MENU = sorted(IDIOMAS_SUPORTADOS, key=chave_ordem_nativa)
+
+# Idiomas com alfabetos que alguns sistemas não têm (principalmente Linux com poucas fontes instaladas)
+# Sem a fonte, as letras apareceriam como quadradinhos, então o idioma fica escondido do menu nesse computador (fica mais bonito)
+IDIOMAS_FONTE_RARA = {"Amharic", "Gujarati", "Kannada", "Khmer", "Malayalam", "Punjabi", "Telugu"}
+
+def idioma_tem_fonte(idioma):
+
+    """
+    Diz se este computador consegue mostrar as letras do idioma (só funciona depois de o QApplication ser criado)
+    O Qt monta o nome nativo como faria na tela, e daqui dá para ver qual fonte ele escolheu para cada trecho
+    -> Quando nenhuma fonte serve, ele desenha quadradinhos, a fonte fica sem nome ou o número do desenho é 0
+    """
+
+    if idioma not in IDIOMAS_FONTE_RARA:
+        return True
+
+    texto = QTextLayout(NOMES_NATIVOS[idioma], QFont())
+    texto.beginLayout()
+    texto.createLine()
+    texto.endLayout()
+    
+    for trecho in texto.glyphRuns():
+        if not trecho.rawFont().familyName() or 0 in trecho.glyphIndexes():
+            return False
+    return True
+
+def idiomas_do_menu():
+
+    # Idiomas que podem ser exibidos neste computador, na ordem do menu
+    return [idioma for idioma in IDIOMAS_ORDEM_MENU if idioma_tem_fonte(idioma)]
 
 # Idiomas escritos da direita para a esquerda: com eles, a tela inteira é espelhada (ver janela.py)
 IDIOMAS_DIREITA_ESQUERDA = {"Arabic", "Persian", "Urdu"}
@@ -212,6 +254,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સુરક્ષા અપડેટ્સ માટે તપાસ થઈ રહી છે...",
         "Punjabi": "ਸੁਰੱਖਿਆ ਅੱਪਡੇਟਾਂ ਦੀ ਜਾਂਚ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ...",
         "Kannada": "ಭದ್ರತಾ ಅಪ್‌ಡೇಟ್‌ಗಳಿಗಾಗಿ ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
+        "Azerbaijani": "Təhlükəsizlik yeniləmələri yoxlanılır...",
+        "Haitian Creole": "N ap chèche mizajou sekirite...",
+        "Igbo": "Na-achọ mmelite nchekwa...",
+        "Kazakh": "Қауіпсіздік жаңартулары тексерілуде...",
+        "Khmer": "កំពុង|ពិនិត្យ|រក|បច្ចុប្បន្នភាព|សុវត្ថិភាព...",
         "Malayalam": "സുരക്ഷാ അപ്‌ഡേറ്റുകൾക്കായി പരിശോധിക്കുന്നു..."
     },
     "instrucao_ready": {
@@ -272,6 +319,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "વિડિયોનું URL દાખલ કરો:",
         "Punjabi": "ਵੀਡੀਓ ਦਾ URL ਦਰਜ ਕਰੋ:",
         "Kannada": "ವೀಡಿಯೊದ URL ನಮೂದಿಸಿ:",
+        "Azerbaijani": "Videonun URL ünvanını daxil edin:",
+        "Haitian Creole": "Antre URL videyo a:",
+        "Igbo": "Tinye URL vidiyo:",
+        "Kazakh": "Видеоның URL адресін енгізіңіз:",
+        "Khmer": "បញ្ចូល URL វីដេអូ:",
         "Malayalam": "വീഡിയോയുടെ URL നൽകുക:"
     },
     "placeholder_url": {
@@ -332,6 +384,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "વિડિયો અથવા સંગીતની લિંક અહીં પેસ્ટ કરો",
         "Punjabi": "ਵੀਡੀਓ ਜਾਂ ਸੰਗੀਤ ਦਾ ਲਿੰਕ ਇੱਥੇ ਪੇਸਟ ਕਰੋ",
         "Kannada": "ವೀಡಿಯೊ ಅಥವಾ ಸಂಗೀತದ ಲಿಂಕ್ ಅನ್ನು ಇಲ್ಲಿ ಅಂಟಿಸಿ",
+        "Azerbaijani": "Video və ya musiqi keçidini bura yapışdırın",
+        "Haitian Creole": "Kole lyen videyo a oswa mizik la isit la",
+        "Igbo": "Tapawa njikọ vidiyo ma ọ bụ egwu ebe a",
+        "Kazakh": "Видео немесе музыка сілтемесін осында кірістіріңіз",
+        "Khmer": "បិទភ្ជាប់|តំណ|វីដេអូ ឬ|តន្ត្រី|នៅ|ទីនេះ",
         "Malayalam": "വീഡിയോയുടെയോ സംഗീതത്തിന്റെയോ ലിങ്ക് ഇവിടെ ഒട്ടിക്കുക"
     },
     "titulo_card_audio": {
@@ -392,6 +449,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઑડિયો",
         "Punjabi": "ਆਡੀਓ",
         "Kannada": "ಆಡಿಯೊ",
+        "Azerbaijani": "AUDİO",
+        "Haitian Creole": "ODYO",
+        "Igbo": "ỌDỊYO",
+        "Kazakh": "АУДИО",
+        "Khmer": "សំឡេង",
         "Malayalam": "ഓഡിയോ"
     },
     "titulo_card_video": {
@@ -452,6 +514,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "વિડિયો",
         "Punjabi": "ਵੀਡੀਓ",
         "Kannada": "ವೀಡಿಯೊ",
+        "Azerbaijani": "VİDEO",
+        "Haitian Creole": "VIDEYO",
+        "Igbo": "VIDIYO",
+        "Kazakh": "ВИДЕО",
+        "Khmer": "វីដេអូ",
         "Malayalam": "വീഡിയോ"
     },
     "cor_botao_audio": {
@@ -512,6 +579,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઑડિયો ડાઉનલોડ",
         "Punjabi": "ਆਡੀਓ ਡਾਊਨਲੋਡ",
         "Kannada": "ಆಡಿಯೊ ಡೌನ್‌ಲೋಡ್",
+        "Azerbaijani": "Audionu endir",
+        "Haitian Creole": "Telechaje odyo",
+        "Igbo": "Budata ọdịyo",
+        "Kazakh": "Аудионы жүктеп алу",
+        "Khmer": "ទាញយក|សំឡេង",
         "Malayalam": "ഓഡിയോ ഡൗൺലോഡ്"
     },
     "cor_botao_video": {
@@ -572,6 +644,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "વિડિયો ડાઉનલોડ",
         "Punjabi": "ਵੀਡੀਓ ਡਾਊਨਲੋਡ",
         "Kannada": "ವೀಡಿಯೊ ಡೌನ್‌ಲೋಡ್",
+        "Azerbaijani": "Videonu endir",
+        "Haitian Creole": "Telechaje videyo",
+        "Igbo": "Budata vidiyo",
+        "Kazakh": "Видеоны жүктеп алу",
+        "Khmer": "ទាញយក|វីដេអូ",
         "Malayalam": "വീഡിയോ ഡൗൺലോഡ്"
     },
     "aba_sistema": {
@@ -632,6 +709,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સિસ્ટમ",
         "Punjabi": "ਸਿਸਟਮ",
         "Kannada": "ಸಿಸ್ಟಮ್",
+        "Azerbaijani": "Sistem",
+        "Haitian Creole": "Sistèm",
+        "Igbo": "Sistemụ",
+        "Kazakh": "Жүйе",
+        "Khmer": "ប្រព័ន្ធ",
         "Malayalam": "സിസ്റ്റം"
     },
     "aba_sobre": {
@@ -692,6 +774,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "વિશે",
         "Punjabi": "ਬਾਰੇ",
         "Kannada": "ಕುರಿತು",
+        "Azerbaijani": "Haqqında",
+        "Haitian Creole": "Enfòmasyon",
+        "Igbo": "Gbasara",
+        "Kazakh": "Осы туралы",
+        "Khmer": "អំពី",
         "Malayalam": "കുറിച്ച്"
     },
     "lbl_idioma": {
@@ -752,6 +839,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "એપ્લિકેશનની ભાષા:",
         "Punjabi": "ਐਪਲੀਕੇਸ਼ਨ ਦੀ ਭਾਸ਼ਾ:",
         "Kannada": "ಅಪ್ಲಿಕೇಶನ್ ಭಾಷೆ:",
+        "Azerbaijani": "Tətbiqin dili:",
+        "Haitian Creole": "Lang aplikasyon an:",
+        "Igbo": "Asụsụ ngwa:",
+        "Kazakh": "Қолданба тілі:",
+        "Khmer": "ភាសា|កម្មវិធី:",
         "Malayalam": "ആപ്ലിക്കേഷൻ ഭാഷ:"
     },
     "lbl_tema": {
@@ -812,6 +904,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઇન્ટરફેસ થીમ:",
         "Punjabi": "ਇੰਟਰਫ਼ੇਸ ਥੀਮ:",
         "Kannada": "ಇಂಟರ್‌ಫೇಸ್ ಥೀಮ್:",
+        "Azerbaijani": "İnterfeys mövzusu:",
+        "Haitian Creole": "Tèm entèfas la:",
+        "Igbo": "Isiokwu (theme):",
+        "Kazakh": "Интерфейс темасы:",
+        "Khmer": "រចនាប័ទ្ម|កម្មវិធី:",
         "Malayalam": "ഇന്റർഫേസ് തീം:"
     },
     "lbl_versao": {
@@ -872,6 +969,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": f"વર્તમાન સંસ્કરણ: {VERSAO_APP}",
         "Punjabi": f"ਮੌਜੂਦਾ ਵਰਜਨ: {VERSAO_APP}",
         "Kannada": f"ಪ್ರಸ್ತುತ ಆವೃತ್ತಿ: {VERSAO_APP}",
+        "Azerbaijani": f"Cari versiya: {VERSAO_APP}",
+        "Haitian Creole": f"Vèsyon aktyèl: {VERSAO_APP}",
+        "Igbo": f"Ụdị dị ugbu a: {VERSAO_APP}",
+        "Kazakh": f"Ағымдағы нұсқа: {VERSAO_APP}",
+        "Khmer": f"កំណែ|បច្ចុប្បន្ន: {VERSAO_APP}",
         "Malayalam": f"നിലവിലെ പതിപ്പ്: {VERSAO_APP}"
     },
     "txt_disclaimer": {
@@ -932,6 +1034,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "બિન-વ્યાવસાયિક હેતુઓ માટે વિકસિત\nસૌ માટે મુક્ત અને સુલભ બનાવવામાં આવ્યું\nGPL-3.0 લાઇસન્સ",
         "Punjabi": "ਗ਼ੈਰ-ਵਪਾਰਕ ਉਦੇਸ਼ਾਂ ਲਈ ਵਿਕਸਿਤ\nਸਾਰਿਆਂ ਲਈ ਮੁਕਤ ਅਤੇ ਪਹੁੰਚਯੋਗ ਹੋਣ ਲਈ ਬਣਾਇਆ ਗਿਆ\nGPL-3.0 ਲਾਇਸੰਸ",
         "Kannada": "ವಾಣಿಜ್ಯೇತರ ಉದ್ದೇಶಗಳಿಗಾಗಿ ಅಭಿವೃದ್ಧಿಪಡಿಸಲಾಗಿದೆ\nಎಲ್ಲರಿಗೂ ಮುಕ್ತವಾಗಿ ಮತ್ತು ಸುಲಭವಾಗಿ ಲಭ್ಯವಾಗುವಂತೆ ರೂಪಿಸಲಾಗಿದೆ\nGPL-3.0 ಪರವಾನಗಿ",
+        "Azerbaijani": "Qeyri-kommersiya məqsədləri üçün hazırlanıb\nHər kəs üçün azad və əlçatan olsun deyə yaradılıb\nGPL-3.0 lisenziyası",
+        "Haitian Creole": "Devlope san bi komèsyal\nFèt pou l lib epi pou tout moun ka jwenn li\nLisans GPL-3.0",
+        "Igbo": "E mepụtaghị ya maka azụmahịa\nE mere ya ka onye ọ bụla jiri ya n'efu, n'enweghị mgbochi\nIkikere GPL-3.0",
+        "Kazakh": "Коммерциялық емес мақсатта әзірленген\nБарлық адамға еркін әрі қолжетімді болуы үшін жасалған\nGPL-3.0 лицензиясы",
+        "Khmer": "អភិវឌ្ឍ|ដោយ|គ្មាន|គោលបំណង|ពាណិជ្ជកម្ម\nបង្កើត|ឡើង|ដើម្បី|ឱ្យ|មនុស្ស|គ្រប់គ្នា|អាច|ប្រើប្រាស់|បាន|ដោយ|សេរី\nអាជ្ញាប័ណ្ណ GPL-3.0",
         "Malayalam": "വാണിജ്യേതര ആവശ്യങ്ങൾക്കായി വികസിപ്പിച്ചത്\nഎല്ലാവർക്കും സ്വതന്ത്രവും പ്രാപ്യവുമാകാൻ നിർമ്മിച്ചത്\nGPL-3.0 ലൈസൻസ്"
     },
     # Botão da aba Sobre que abre o texto da licença e os avisos de terceiros
@@ -993,6 +1100,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "  લાઇસન્સ અને તૃતીય-પક્ષ સૂચનાઓ",
         "Punjabi": "  ਲਾਇਸੰਸ ਅਤੇ ਤੀਜੀ-ਧਿਰ ਦੇ ਨੋਟਿਸ",
         "Kannada": "  ಪರವಾನಗಿ ಮತ್ತು ಮೂರನೇ ವ್ಯಕ್ತಿಯ ಸೂಚನೆಗಳು",
+        "Azerbaijani": "  Lisenziya və üçüncü tərəf bildirişləri",
+        "Haitian Creole": "  Lisans ak avi twazyèm pati",
+        "Igbo": "  Ikikere na ọkwa gbasara ndị nke atọ",
+        "Kazakh": "  Лицензия және үшінші тарап ескертулері",
+        "Khmer": "  អាជ្ញាប័ណ្ណ និង|សេចក្ដី|ជូនដំណឹង|អំពី|ភាគី|ទីបី",
         "Malayalam": "  ലൈസൻസും മൂന്നാം കക്ഷി അറിയിപ്പുകളും"
     },
     "lbl_creditos": {
@@ -1053,6 +1165,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઓપન સોર્સ સમુદાયને શ્રેય અને આભાર",
         "Punjabi": "ਓਪਨ ਸੋਰਸ ਭਾਈਚਾਰੇ ਨੂੰ ਸਿਹਰਾ ਅਤੇ ਧੰਨਵਾਦ",
         "Kannada": "ಓಪನ್ ಸೋರ್ಸ್ ಸಮುದಾಯಕ್ಕೆ ಶ್ರೇಯ ಮತ್ತು ಧನ್ಯವಾದಗಳು",
+        "Azerbaijani": "Müəlliflərə və açıq mənbə icmasına təşəkkürlər",
+        "Haitian Creole": "Kredi ak remèsiman pou kominote Open Source la",
+        "Igbo": "Nkwanye ugwu na ekele nye ndị otu Open Source",
+        "Kazakh": "Ашық бастапқы код қауымдастығына алғыс айтамыз",
+        "Khmer": "ការទទួលស្គាល់ និង|អំណរគុណ|ចំពោះ|សហគមន៍|ប្រភព|បើកចំហ",
         "Malayalam": "ഓപ്പൺ സോഴ്‌സ് സമൂഹത്തിന് കടപ്പാടും നന്ദിയും"
     },
     "link_crimson": {
@@ -1113,6 +1230,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "  Crimson રિપોઝિટરી",
         "Punjabi": "  Crimson ਰਿਪੋਜ਼ਟਰੀ",
         "Kannada": "  Crimson ರೆಪೊಸಿಟರಿ",
+        "Azerbaijani": "  Crimson deposu",
+        "Haitian Creole": "  Depo Crimson",
+        "Igbo": "  Ebe nchekwa Crimson",
+        "Kazakh": "  Crimson репозиторийі",
+        "Khmer": "  ឃ្លាំង|កូដ Crimson",
         "Malayalam": "  Crimson റിപ്പോസിറ്ററി"
     },
     "link_ytdlp": {
@@ -1173,6 +1295,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "  yt-dlp રિપોઝિટરી",
         "Punjabi": "  yt-dlp ਰਿਪੋਜ਼ਟਰੀ",
         "Kannada": "  yt-dlp ರೆಪೊಸಿಟರಿ",
+        "Azerbaijani": "  yt-dlp deposu",
+        "Haitian Creole": "  Depo yt-dlp",
+        "Igbo": "  Ebe nchekwa yt-dlp",
+        "Kazakh": "  yt-dlp репозиторийі",
+        "Khmer": "  ឃ្លាំង|កូដ yt-dlp",
         "Malayalam": "  yt-dlp റിപ്പോസിറ്ററി"
     },
     "link_ffmpeg": {
@@ -1233,6 +1360,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "  FFmpeg રિપોઝિટરી",
         "Punjabi": "  FFmpeg ਰਿਪੋਜ਼ਟਰੀ",
         "Kannada": "  FFmpeg ರೆಪೊಸಿಟರಿ",
+        "Azerbaijani": "  FFmpeg deposu",
+        "Haitian Creole": "  Depo FFmpeg",
+        "Igbo": "  Ebe nchekwa FFmpeg",
+        "Kazakh": "  FFmpeg репозиторийі",
+        "Khmer": "  ឃ្លាំង|កូដ FFmpeg",
         "Malayalam": "  FFmpeg റിപ്പോസിറ്ററി"
     },
     "plataformas_titulo": {
@@ -1293,6 +1425,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સમર્થિત પ્લેટફોર્મ",
         "Punjabi": "ਸਮਰਥਿਤ ਪਲੇਟਫ਼ਾਰਮ",
         "Kannada": "ಬೆಂಬಲಿತ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್‌ಗಳು",
+        "Azerbaijani": "Dəstəklənən platformalar",
+        "Haitian Creole": "Platfòm ki mache ak aplikasyon an",
+        "Igbo": "Nyiwe ndị a na-akwado",
+        "Kazakh": "Қолдау көрсетілетін платформалар",
+        "Khmer": "វេទិកា|ដែល|អាច|ប្រើ|បាន",
         "Malayalam": "പിന്തുണയുള്ള പ്ലാറ്റ്‌ഫോമുകൾ"
     },
     "plataformas_texto": {
@@ -1353,6 +1490,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "  સમર્થિત સાઇટ્સની સત્તાવાર સૂચિ જુઓ (yt-dlp)",
         "Punjabi": "  ਸਮਰਥਿਤ ਸਾਈਟਾਂ ਦੀ ਅਧਿਕਾਰਤ ਸੂਚੀ ਵੇਖੋ (yt-dlp)",
         "Kannada": "  ಬೆಂಬಲಿತ ಸೈಟ್‌ಗಳ ಅಧಿಕೃತ ಪಟ್ಟಿಯನ್ನು ನೋಡಿ (yt-dlp)",
+        "Azerbaijani": "  Dəstəklənən saytların rəsmi siyahısına bax (yt-dlp)",
+        "Haitian Creole": "  Gade lis ofisyèl sit ki mache ak aplikasyon an (yt-dlp)",
+        "Igbo": "  Lelee ndepụta ukara nke saịtị ndị a na-akwado (yt-dlp)",
+        "Kazakh": "  Қолдау көрсетілетін сайттардың ресми тізімін көру (yt-dlp)",
+        "Khmer": "  មើល|បញ្ជី|ផ្លូវការ|នៃ|គេហទំព័រ|ដែល|អាច|ប្រើ|បាន (yt-dlp)",
         "Malayalam": "  പിന്തുണയുള്ള സൈറ്റുകളുടെ ഔദ്യോഗിക പട്ടിക കാണുക (yt-dlp)"
     },
     "plataformas_aviso": {
@@ -1413,6 +1555,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સૂચના: yt-dlp એન્જિન સેંકડો જાહેર મીડિયા સેવાઓને મૂળ રૂપે સપોર્ટ કરે છે. દરેક સામગ્રીની ઉપયોગની શરતો અને કૉપિરાઇટ કાયદાઓનું પાલન કરવાની સંપૂર્ણ જવાબદારી વપરાશકર્તાની છે",
         "Punjabi": "ਸੂਚਨਾ: yt-dlp ਇੰਜਣ ਸੈਂਕੜੇ ਜਨਤਕ ਮੀਡੀਆ ਸੇਵਾਵਾਂ ਦਾ ਮੂਲ ਰੂਪ ਵਿੱਚ ਸਮਰਥਨ ਕਰਦਾ ਹੈ। ਹਰ ਸਮੱਗਰੀ ਦੀਆਂ ਵਰਤੋਂ ਦੀਆਂ ਸ਼ਰਤਾਂ ਅਤੇ ਕਾਪੀਰਾਈਟ ਕਾਨੂੰਨਾਂ ਦੀ ਪਾਲਣਾ ਕਰਨ ਦੀ ਪੂਰੀ ਜ਼ਿੰਮੇਵਾਰੀ ਵਰਤੋਂਕਾਰ ਦੀ ਹੈ",
         "Kannada": "ಸೂಚನೆ: yt-dlp ಎಂಜಿನ್ ನೂರಾರು ಸಾರ್ವಜನಿಕ ಮೀಡಿಯಾ ಸೇವೆಗಳನ್ನು ಸ್ಥಳೀಯವಾಗಿ ಬೆಂಬಲಿಸುತ್ತದೆ. ಪ್ರತಿಯೊಂದು ವಿಷಯದ ಬಳಕೆಯ ನಿಯಮಗಳು ಮತ್ತು ಕೃತಿಸ್ವಾಮ್ಯ ಕಾನೂನುಗಳನ್ನು ಪಾಲಿಸುವ ಸಂಪೂರ್ಣ ಜವಾಬ್ದಾರಿ ಬಳಕೆದಾರರದ್ದು",
+        "Azerbaijani": "Diqqət: yt-dlp mühərriki yüzlərlə ictimai media xidmətini birbaşa dəstəkləyir. Hər bir məzmunun istifadə şərtlərinə və müəllif hüquqlarına riayət olunmasına görə yalnız istifadəçi məsuliyyət daşıyır",
+        "Haitian Creole": "Avi: Motè yt-dlp la ka travay ak plizyè santèn sèvis medya piblik. Se itilizatè a sèl ki responsab pou respekte kondisyon itilizasyon ak dwa otè chak kontni",
+        "Igbo": "Ọkwa: Injin yt-dlp n'onwe ya na-akwado ọtụtụ narị ọrụ mgbasa ozi ọha. Ọ bụ naanị onye ji ngwa a ka ọ dịịrị ịgbaso usoro ojiji na iwu nwebiisinka nke ọdịnaya ọ bụla",
+        "Kazakh": "Ескерту: yt-dlp құралы жалпыға қолжетімді жүздеген медиа қызметке тікелей қолдау көрсетеді. Әр контентті пайдалану шарттары мен авторлық құқықтың сақталуына тек пайдаланушының өзі жауап береді",
+        "Khmer": "សម្គាល់: កម្មវិធី|ស្នូល yt-dlp អាច|ប្រើ|ដោយ|ផ្ទាល់|ជាមួយ|សេវាកម្ម|មេឌៀ|សាធារណៈ|រាប់រយ។ អ្នកប្រើប្រាស់|ត្រូវ|ទទួល|ខុសត្រូវ|ទាំងស្រុង|ក្នុង|ការគោរព|លក្ខខណ្ឌ|ប្រើប្រាស់ និង|សិទ្ធិ|អ្នកនិពន្ធ|នៃ|ខ្លឹមសារ|នីមួយៗ",
         "Malayalam": "അറിയിപ്പ്: yt-dlp എഞ്ചിൻ നൂറുകണക്കിന് പൊതു മീഡിയ സേവനങ്ങളെ നേരിട്ട് പിന്തുണയ്ക്കുന്നു. ഓരോ ഉള്ളടക്കത്തിന്റെയും ഉപയോഗ നിബന്ധനകളും പകർപ്പവകാശ നിയമങ്ങളും പാലിക്കേണ്ടതിന്റെ പൂർണ്ണ ഉത്തരവാദിത്തം ഉപയോക്താവിനാണ്"
     },
     "marca_dagua": {
@@ -1473,6 +1620,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "LuanDevCodes દ્વારા વિકસિત",
         "Punjabi": "LuanDevCodes ਵੱਲੋਂ ਵਿਕਸਿਤ",
         "Kannada": "LuanDevCodes ಅವರಿಂದ ಅಭಿವೃದ್ಧಿಪಡಿಸಲಾಗಿದೆ",
+        "Azerbaijani": "Hazırlayan: LuanDevCodes",
+        "Haitian Creole": "Se LuanDevCodes ki devlope l",
+        "Igbo": "Onye mepụtara ya: LuanDevCodes",
+        "Kazakh": "Әзірлеген: LuanDevCodes",
+        "Khmer": "អភិវឌ្ឍ|ដោយ LuanDevCodes",
         "Malayalam": "LuanDevCodes വികസിപ്പിച്ചത്"
     },
     "msg_sucesso_titulo": {
@@ -1533,6 +1685,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સફળતા",
         "Punjabi": "ਸਫਲਤਾ",
         "Kannada": "ಯಶಸ್ವಿ",
+        "Azerbaijani": "Uğurlu",
+        "Haitian Creole": "Siksè",
+        "Igbo": "Ọ gara nke ọma",
+        "Kazakh": "Сәтті аяқталды",
+        "Khmer": "ជោគជ័យ",
         "Malayalam": "വിജയം"
     },
     "msg_sucesso_texto": {
@@ -1593,6 +1750,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ અને રૂપાંતરણ સફળતાપૂર્વક પૂર્ણ થયું",
         "Punjabi": "ਡਾਊਨਲੋਡ ਅਤੇ ਰੂਪਾਂਤਰਨ ਸਫਲਤਾਪੂਰਵਕ ਪੂਰਾ ਹੋਇਆ",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಮತ್ತು ಪರಿವರ್ತನೆ ಯಶಸ್ವಿಯಾಗಿ ಪೂರ್ಣಗೊಂಡಿದೆ",
+        "Azerbaijani": "Endirmə və konvertasiya uğurla tamamlandı",
+        "Haitian Creole": "Telechajman an ak konvèsyon an fini avèk siksè",
+        "Igbo": "Nbudata na ntụgharị gara nke ọma",
+        "Kazakh": "Жүктеп алу және түрлендіру сәтті аяқталды",
+        "Khmer": "ការទាញយក និង|ការបំប្លែង|បាន|បញ្ចប់|ដោយ|ជោគជ័យ",
         "Malayalam": "ഡൗൺലോഡും പരിവർത്തനവും വിജയകരമായി പൂർത്തിയായി"
     },
     "msg_erro_titulo": {
@@ -1653,6 +1815,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ભૂલ",
         "Punjabi": "ਗਲਤੀ",
         "Kannada": "ದೋಷ",
+        "Azerbaijani": "Xəta",
+        "Haitian Creole": "Erè",
+        "Igbo": "Njehie",
+        "Kazakh": "Қате",
+        "Khmer": "កំហុស",
         "Malayalam": "പിശക്"
     },
     "msg_erro_generico": {
@@ -1713,6 +1880,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ દરમિયાન એક ભૂલ આવી:\n",
         "Punjabi": "ਡਾਊਨਲੋਡ ਦੌਰਾਨ ਇੱਕ ਗਲਤੀ ਆਈ:\n",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಸಮಯದಲ್ಲಿ ದೋಷ ಉಂಟಾಗಿದೆ:\n",
+        "Azerbaijani": "Endirmə zamanı xəta baş verdi:\n",
+        "Haitian Creole": "Te gen yon erè pandan telechajman an:\n",
+        "Igbo": "Njehie mere n'oge nbudata:\n",
+        "Kazakh": "Жүктеп алу кезінде қате орын алды:\n",
+        "Khmer": "មាន|កំហុស|កើតឡើង|ក្នុង|អំឡុង|ពេល|ទាញយក:\n",
         "Malayalam": "ഡൗൺലോഡിനിടെ ഒരു പിശക് സംഭവിച്ചു:\n"
     },
     # --- Explicações amigáveis dos erros (escolhidas por classificar_erro() no motor.py) ---
@@ -1774,6 +1946,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ લિંક સમર્થિત નથી. તપાસો કે લિંક પૂર્ણ અને સાચી છે.",
         "Punjabi": "ਇਹ ਲਿੰਕ ਸਮਰਥਿਤ ਨਹੀਂ ਹੈ। ਜਾਂਚ ਕਰੋ ਕਿ ਲਿੰਕ ਪੂਰਾ ਅਤੇ ਸਹੀ ਹੈ।",
         "Kannada": "ಈ ಲಿಂಕ್ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ಲಿಂಕ್ ಪೂರ್ಣವಾಗಿದೆಯೇ ಮತ್ತು ಸರಿಯಾಗಿದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸಿ.",
+        "Azerbaijani": "Bu keçid dəstəklənmir. Onun tam və düzgün olub-olmadığını yoxlayın.",
+        "Haitian Creole": "Aplikasyon an pa ka itilize lyen sa a. Verifye si li konplè epi si li kòrèk.",
+        "Igbo": "A naghị akwado njikọ a. Lelee ma o zuru ezu nakwa ma o ziri ezi.",
+        "Kazakh": "Бұл сілтемеге қолдау көрсетілмейді. Оның толық әрі дұрыс екенін тексеріңіз.",
+        "Khmer": "មិន|អាច|ប្រើ|តំណ|នេះ|បាន|ទេ។ សូម|ពិនិត្យ|មើល|ថា|តំណ|នេះ|ពេញលេញ និង|ត្រឹមត្រូវ។",
         "Malayalam": "ഈ ലിങ്ക് പിന്തുണയ്ക്കുന്നില്ല. ലിങ്ക് പൂർണ്ണവും ശരിയുമാണോ എന്ന് പരിശോധിക്കുക."
     },
     "erro_indisponivel": {
@@ -1834,6 +2011,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ સામગ્રી ઉપલબ્ધ નથી. તે ખાનગી હોઈ શકે છે અથવા દૂર કરવામાં આવી હોઈ શકે છે.",
         "Punjabi": "ਇਹ ਸਮੱਗਰੀ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਹੋ ਸਕਦਾ ਹੈ ਇਹ ਨਿੱਜੀ ਹੋਵੇ ਜਾਂ ਹਟਾ ਦਿੱਤੀ ਗਈ ਹੋਵੇ।",
         "Kannada": "ಈ ವಿಷಯ ಲಭ್ಯವಿಲ್ಲ. ಇದು ಖಾಸಗಿಯಾಗಿರಬಹುದು ಅಥವಾ ಅಳಿಸಲಾಗಿರಬಹುದು.",
+        "Azerbaijani": "Bu məzmun əlçatan deyil. O, şəxsi və ya silinmiş ola bilər.",
+        "Haitian Creole": "Kontni sa a pa disponib. Li ka prive oswa yo ka te retire l.",
+        "Igbo": "Ọdịnaya a adịghị. O nwere ike ịbụ na ọ bụ nkeonwe ma ọ bụ na e wepụla ya.",
+        "Kazakh": "Бұл контент қолжетімсіз. Ол жеке болуы немесе жойылған болуы мүмкін.",
+        "Khmer": "ខ្លឹមសារ|នេះ|មិន|អាច|ប្រើ|បាន|ទេ។ វា|អាច|ជា|ខ្លឹមសារ|ឯកជន ឬ|ត្រូវ|បាន|លុប|ចេញ។",
         "Malayalam": "ഈ ഉള്ളടക്കം ലഭ്യമല്ല. ഇത് സ്വകാര്യമായിരിക്കാം അല്ലെങ്കിൽ നീക്കം ചെയ്തിരിക്കാം."
     },
     "erro_login": {
@@ -1894,6 +2076,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ સામગ્રી જોવા માટે સાઇટ લૉગિન અથવા ચકાસણી માંગે છે, તેથી તેને ડાઉનલોડ કરી શકાતી નથી.",
         "Punjabi": "ਇਸ ਸਮੱਗਰੀ ਤੱਕ ਪਹੁੰਚਣ ਲਈ ਸਾਈਟ ਲੌਗਇਨ ਜਾਂ ਪੁਸ਼ਟੀਕਰਨ ਮੰਗਦੀ ਹੈ, ਇਸ ਲਈ ਇਸਨੂੰ ਡਾਊਨਲੋਡ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ।",
         "Kannada": "ಈ ವಿಷಯವನ್ನು ಪ್ರವೇಶಿಸಲು ಸೈಟ್ ಲಾಗಿನ್ ಅಥವಾ ಪರಿಶೀಲನೆಯನ್ನು ಕೇಳುತ್ತದೆ, ಆದ್ದರಿಂದ ಇದನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+        "Azerbaijani": "Sayt bu məzmun üçün hesaba daxil olmağı və ya doğrulamanı tələb edir, buna görə də onu endirmək mümkün deyil.",
+        "Haitian Creole": "Sit la mande pou ou konekte sou yon kont oswa pou ou fè yon verifikasyon pou jwenn kontni sa a, kidonk li pa ka telechaje.",
+        "Igbo": "Saịtị ahụ chọrọ ka ị banye ma ọ bụ mee nkwenye tupu i nweta ọdịnaya a, n'ihi ya, enweghị ike ibudata ya.",
+        "Kazakh": "Бұл контентке қол жеткізу үшін сайт жүйеге кіруді немесе растауды талап етеді, сондықтан оны жүктеп алу мүмкін емес.",
+        "Khmer": "គេហទំព័រ|តម្រូវ|ឱ្យ|ចូល|គណនី ឬ|ផ្ទៀងផ្ទាត់ ដើម្បី|ចូល|មើល|ខ្លឹមសារ|នេះ ដូច្នេះ|មិន|អាច|ទាញយក|វា|បាន|ទេ។",
         "Malayalam": "ഈ ഉള്ളടക്കം ആക്‌സസ് ചെയ്യാൻ സൈറ്റ് ലോഗിൻ അല്ലെങ്കിൽ സ്ഥിരീകരണം ആവശ്യപ്പെടുന്നു, അതിനാൽ ഇത് ഡൗൺലോഡ് ചെയ്യാൻ കഴിയില്ല."
     },
     "erro_regiao": {
@@ -1954,6 +2141,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ સામગ્રી તમારા પ્રદેશમાં ઉપલબ્ધ નથી.",
         "Punjabi": "ਇਹ ਸਮੱਗਰੀ ਤੁਹਾਡੇ ਖੇਤਰ ਵਿੱਚ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।",
         "Kannada": "ಈ ವಿಷಯ ನಿಮ್ಮ ಪ್ರದೇಶದಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ.",
+        "Azerbaijani": "Bu məzmun regionunuzda əlçatan deyil.",
+        "Haitian Creole": "Kontni sa a pa disponib nan rejyon ou.",
+        "Igbo": "Ọdịnaya a adịghị na mpaghara gị.",
+        "Kazakh": "Бұл контент сіздің аймағыңызда қолжетімсіз.",
+        "Khmer": "ខ្លឹមសារ|នេះ|មិន|អាច|ប្រើ|បាន|នៅ|ក្នុង|តំបន់|របស់|អ្នក|ទេ។",
         "Malayalam": "ഈ ഉള്ളടക്കം നിങ്ങളുടെ പ്രദേശത്ത് ലഭ്യമല്ല."
     },
     "erro_conexao": {
@@ -2014,6 +2206,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સાઇટ સાથે કનેક્ટ થઈ શકાયું નથી. તમારું ઇન્ટરનેટ કનેક્શન તપાસો અને ફરી પ્રયાસ કરો.",
         "Punjabi": "ਸਾਈਟ ਨਾਲ ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਆਪਣਾ ਇੰਟਰਨੈੱਟ ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
         "Kannada": "ಸೈಟ್‌ಗೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "Azerbaijani": "Sayta qoşulmaq mümkün olmadı. İnternet bağlantınızı yoxlayın və yenidən cəhd edin.",
+        "Haitian Creole": "Aplikasyon an pa rive konekte ak sit la. Verifye koneksyon entènèt ou epi eseye ankò.",
+        "Igbo": "Enweghị ike ijikọ na saịtị ahụ. Lelee ịntanetị gị wee nwaa ọzọ.",
+        "Kazakh": "Сайтқа қосылу мүмкін болмады. Интернет қосылымын тексеріп, қайталап көріңіз.",
+        "Khmer": "មិន|អាច|តភ្ជាប់|ទៅ|គេហទំព័រ|បាន|ទេ។ សូម|ពិនិត្យ|មើល|ការតភ្ជាប់|អ៊ីនធឺណិត|របស់|អ្នក រួច|ព្យាយាម|ម្ដង|ទៀត។",
         "Malayalam": "സൈറ്റുമായി കണക്റ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല. നിങ്ങളുടെ ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക."
     },
     "erro_ao_vivo": {
@@ -2074,6 +2271,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ લાઇવ સ્ટ્રીમ અથવા પ્રીમિયર હજી શરૂ થયું નથી. પછીથી ફરી પ્રયાસ કરો.",
         "Punjabi": "ਇਹ ਲਾਈਵ ਸਟ੍ਰੀਮ ਜਾਂ ਪ੍ਰੀਮੀਅਰ ਅਜੇ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋਇਆ। ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
         "Kannada": "ಈ ಲೈವ್ ಸ್ಟ್ರೀಮ್ ಅಥವಾ ಪ್ರೀಮಿಯರ್ ಇನ್ನೂ ಆರಂಭವಾಗಿಲ್ಲ. ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "Azerbaijani": "Bu canlı yayım və ya premyera hələ başlamayıb. Daha sonra yenidən cəhd edin.",
+        "Haitian Creole": "Emisyon an dirèk sa a oswa premye difizyon sa a poko kòmanse. Eseye ankò pita.",
+        "Igbo": "Mgbasa ozugbo (live) a ma ọ bụ ngosi mbụ a amalitebeghị. Nwaa ọzọ ma e mechaa.",
+        "Kazakh": "Бұл тікелей эфир немесе премьера әлі басталған жоқ. Кейінірек қайталап көріңіз.",
+        "Khmer": "ការផ្សាយ|ផ្ទាល់ ឬ|ការបញ្ចាំង|លើក|ដំបូង|នេះ|មិន|ទាន់|ចាប់ផ្ដើម|នៅ|ឡើយ|ទេ។ សូម|ព្យាយាម|ម្ដង|ទៀត|នៅ|ពេល|ក្រោយ។",
         "Malayalam": "ഈ തത്സമയ സ്ട്രീം അല്ലെങ്കിൽ പ്രീമിയർ ഇതുവരെ ആരംഭിച്ചിട്ടില്ല. പിന്നീട് വീണ്ടും ശ്രമിക്കുക."
     },
     "erro_permissao": {
@@ -2134,6 +2336,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પસંદ કરેલા ફોલ્ડરમાં ફાઇલ સાચવી શકાઈ નથી. તપાસો કે તમારી પાસે તેમાં લખવાની પરવાનગી છે.",
         "Punjabi": "ਚੁਣੇ ਗਏ ਫ਼ੋਲਡਰ ਵਿੱਚ ਫ਼ਾਈਲ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਜਾਂਚ ਕਰੋ ਕਿ ਤੁਹਾਡੇ ਕੋਲ ਉਸ ਵਿੱਚ ਲਿਖਣ ਦੀ ਇਜਾਜ਼ਤ ਹੈ।",
         "Kannada": "ಆಯ್ಕೆಮಾಡಿದ ಫೋಲ್ಡರ್‌ನಲ್ಲಿ ಫೈಲ್ ಅನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಅದರಲ್ಲಿ ಬರೆಯಲು ನಿಮಗೆ ಅನುಮತಿ ಇದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸಿ.",
+        "Azerbaijani": "Faylı seçilmiş qovluqda saxlamaq mümkün olmadı. Həmin qovluğa yazmaq icazənizin olub-olmadığını yoxlayın.",
+        "Haitian Creole": "Fichye a pa t ka anrejistre nan dosye ou chwazi a. Verifye si ou gen pèmisyon pou ekri ladan l.",
+        "Igbo": "Enweghị ike ichekwa faịlụ ahụ na folda ị họọrọ. Lelee ma i nwere ikike ide ihe na ya.",
+        "Kazakh": "Файлды таңдалған қалтаға сақтау мүмкін болмады. Оған жазу рұқсатыңыз бар екенін тексеріңіз.",
+        "Khmer": "មិន|អាច|រក្សាទុក|ឯកសារ|ក្នុង|ថត|ដែល|បាន|ជ្រើសរើស|បាន|ទេ។ សូម|ពិនិត្យ|មើល|ថា|អ្នក|មាន|សិទ្ធិ|រក្សាទុក|ក្នុង|ថត|នោះ។",
         "Malayalam": "തിരഞ്ഞെടുത്ത ഫോൾഡറിൽ ഫയൽ സംരക്ഷിക്കാൻ കഴിഞ്ഞില്ല. അതിൽ എഴുതാൻ നിങ്ങൾക്ക് അനുമതിയുണ്ടോ എന്ന് പരിശോധിക്കുക."
     },
     "erro_bloqueio": {
@@ -2194,6 +2401,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સાઇટે હાલ પૂરતું ડાઉનલોડ નકારી કાઢ્યું છે, સામાન્ય રીતે ઘણી બધી વિનંતીઓને કારણે. થોડી મિનિટ રાહ જુઓ અને ફરી પ્રયાસ કરો.",
         "Punjabi": "ਸਾਈਟ ਨੇ ਫ਼ਿਲਹਾਲ ਡਾਊਨਲੋਡ ਤੋਂ ਇਨਕਾਰ ਕਰ ਦਿੱਤਾ ਹੈ, ਆਮ ਤੌਰ 'ਤੇ ਬਹੁਤ ਜ਼ਿਆਦਾ ਬੇਨਤੀਆਂ ਕਾਰਨ। ਕੁਝ ਮਿੰਟ ਉਡੀਕ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
         "Kannada": "ಸೈಟ್ ಸದ್ಯಕ್ಕೆ ಡೌನ್‌ಲೋಡ್ ಅನ್ನು ನಿರಾಕರಿಸಿದೆ, ಸಾಮಾನ್ಯವಾಗಿ ಅತಿಯಾದ ವಿನಂತಿಗಳ ಕಾರಣದಿಂದ. ಕೆಲವು ನಿಮಿಷ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "Azerbaijani": "Sayt hələlik endirməni rədd etdi. Bunun səbəbi adətən həddən artıq çox sorğudur. Bir neçə dəqiqə gözləyin və yenidən cəhd edin.",
+        "Haitian Creole": "Sit la refize telechajman an pou kounye a, anjeneral paske gen twòp demann. Tann kèk minit epi eseye ankò.",
+        "Igbo": "Saịtị ahụ jụrụ nbudata a ugbu a, ọtụtụ mgbe ọ na-abụ n'ihi na arịrịọ karịrị akarị. Chere nkeji ole na ole wee nwaa ọzọ.",
+        "Kazakh": "Сайт әзірге жүктеп алуға рұқсат бермеді. Әдетте бұл сұраулар тым көп болғанда орын алады. Бірнеше минут күтіп, қайталап көріңіз.",
+        "Khmer": "គេហទំព័រ|បាន|បដិសេធ|ការទាញយក|ជា|បណ្ដោះអាសន្ន ជា|ធម្មតា|ដោយសារ|មាន|សំណើ|ច្រើន|ពេក។ សូម|រង់ចាំ|ពីរបី|នាទី រួច|ព្យាយាម|ម្ដង|ទៀត។",
         "Malayalam": "സൈറ്റ് തൽക്കാലം ഡൗൺലോഡ് നിരസിച്ചു, സാധാരണയായി അമിതമായ അഭ്യർത്ഥനകൾ കാരണമാണിത്. കുറച്ച് മിനിറ്റ് കാത്തിരുന്ന ശേഷം വീണ്ടും ശ്രമിക്കുക."
     },
     "erro_drm": {
@@ -2254,6 +2466,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ સામગ્રી કૉપિ-સુરક્ષિત (DRM) છે અને તેને ડાઉનલોડ કરી શકાતી નથી.",
         "Punjabi": "ਇਹ ਸਮੱਗਰੀ ਕਾਪੀ-ਸੁਰੱਖਿਅਤ (DRM) ਹੈ ਅਤੇ ਇਸਨੂੰ ਡਾਊਨਲੋਡ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ।",
         "Kannada": "ಈ ವಿಷಯವು ನಕಲು-ಸಂರಕ್ಷಿತವಾಗಿದೆ (DRM) ಮತ್ತು ಇದನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+        "Azerbaijani": "Bu məzmun kopyalanmaya qarşı qorunur (DRM) və endirilə bilməz.",
+        "Haitian Creole": "Kontni sa a pwoteje kont kopi (DRM), kidonk li pa ka telechaje.",
+        "Igbo": "E chebere ọdịnaya a ka a ghara iṅomi ya (DRM), n'ihi ya, enweghị ike ibudata ya.",
+        "Kazakh": "Бұл контент көшіруден қорғалған (DRM), сондықтан оны жүктеп алу мүмкін емес.",
+        "Khmer": "ខ្លឹមសារ|នេះ|ត្រូវ|បាន|ការពារ|មិន|ឱ្យ|ចម្លង (DRM) ហើយ|មិន|អាច|ទាញយក|បាន|ទេ។",
         "Malayalam": "ഈ ഉള്ളടക്കം പകർപ്പ് സംരക്ഷിതമാണ് (DRM), അതിനാൽ ഇത് ഡൗൺലോഡ് ചെയ്യാൻ കഴിയില്ല."
     },
     "erro_formato": {
@@ -2314,6 +2531,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પસંદ કરેલી ગુણવત્તા અથવા ફોર્મેટ આ સામગ્રી માટે ઉપલબ્ધ નથી. બીજો વિકલ્પ અજમાવો.",
         "Punjabi": "ਚੁਣੀ ਗਈ ਗੁਣਵੱਤਾ ਜਾਂ ਫ਼ਾਰਮੈਟ ਇਸ ਸਮੱਗਰੀ ਲਈ ਉਪਲਬਧ ਨਹੀਂ ਹੈ। ਕੋਈ ਹੋਰ ਵਿਕਲਪ ਅਜ਼ਮਾਓ।",
         "Kannada": "ಆಯ್ಕೆಮಾಡಿದ ಗುಣಮಟ್ಟ ಅಥವಾ ಫಾರ್ಮ್ಯಾಟ್ ಈ ವಿಷಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ. ಬೇರೆ ಆಯ್ಕೆಯನ್ನು ಪ್ರಯತ್ನಿಸಿ.",
+        "Azerbaijani": "Seçilmiş keyfiyyət və ya format bu məzmun üçün mövcud deyil. Başqa seçimi sınayın.",
+        "Haitian Creole": "Kalite oswa fòma ou chwazi a pa disponib pou kontni sa a. Eseye yon lòt opsyon.",
+        "Igbo": "Kwọliti ma ọ bụ ụdị faịlụ ị họọrọ adịghị maka ọdịnaya a. Nwaa nhọrọ ọzọ.",
+        "Kazakh": "Таңдалған сапа немесе формат бұл контент үшін қолжетімсіз. Басқа нұсқаны таңдап көріңіз.",
+        "Khmer": "គុណភាព ឬ|ទម្រង់|ដែល|បាន|ជ្រើសរើស មិន|មាន|សម្រាប់|ខ្លឹមសារ|នេះ|ទេ។ សូម|សាកល្បង|ជម្រើស|ផ្សេង។",
         "Malayalam": "തിരഞ്ഞെടുത്ത നിലവാരമോ ഫോർമാറ്റോ ഈ ഉള്ളടക്കത്തിന് ലഭ്യമല്ല. മറ്റൊരു ഓപ്ഷൻ പരീക്ഷിക്കുക."
     },
     "erro_conversao": {
@@ -2374,6 +2596,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ કરેલી ફાઇલ પર પ્રક્રિયા કરી શકાઈ નથી. ફરી પ્રયાસ કરો અથવા બીજું ફોર્મેટ પસંદ કરો.",
         "Punjabi": "ਡਾਊਨਲੋਡ ਕੀਤੀ ਫ਼ਾਈਲ ਨੂੰ ਪ੍ਰੋਸੈੱਸ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ ਜਾਂ ਕੋਈ ਹੋਰ ਫ਼ਾਰਮੈਟ ਚੁਣੋ।",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಮಾಡಿದ ಫೈಲ್ ಅನ್ನು ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಬೇರೆ ಫಾರ್ಮ್ಯಾಟ್ ಆಯ್ಕೆಮಾಡಿ.",
+        "Azerbaijani": "Endirilmiş faylı emal etmək mümkün olmadı. Yenidən cəhd edin və ya başqa format seçin.",
+        "Haitian Creole": "Aplikasyon an pa t ka trete fichye ki telechaje a. Eseye ankò oswa chwazi yon lòt fòma.",
+        "Igbo": "Enweghị ike ịhazi faịlụ e budatara. Nwaa ọzọ ma ọ bụ họrọ ụdị faịlụ ọzọ.",
+        "Kazakh": "Жүктеп алынған файлды өңдеу мүмкін болмады. Қайталап көріңіз немесе басқа форматты таңдаңыз.",
+        "Khmer": "មិន|អាច|ដំណើរការ|ឯកសារ|ដែល|បាន|ទាញយក|បាន|ទេ។ សូម|ព្យាយាម|ម្ដង|ទៀត ឬ|ជ្រើសរើស|ទម្រង់|ផ្សេង។",
         "Malayalam": "ഡൗൺലോഡ് ചെയ്ത ഫയൽ പ്രോസസ്സ് ചെയ്യാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക അല്ലെങ്കിൽ മറ്റൊരു ഫോർമാറ്റ് തിരഞ്ഞെടുക്കുക."
     },
     "erro_desconhecido": {
@@ -2434,6 +2661,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ પૂર્ણ થઈ શક્યું નથી. લિંક તપાસો અને ફરી પ્રયાસ કરો.",
         "Punjabi": "ਡਾਊਨਲੋਡ ਪੂਰਾ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਲਿੰਕ ਜਾਂਚੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಲಿಂಕ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "Azerbaijani": "Endirməni tamamlamaq mümkün olmadı. Keçidi yoxlayın və yenidən cəhd edin.",
+        "Haitian Creole": "Telechajman an pa t ka fini. Verifye lyen an epi eseye ankò.",
+        "Igbo": "Enweghị ike imecha nbudata ahụ. Lelee njikọ ahụ wee nwaa ọzọ.",
+        "Kazakh": "Жүктеп алуды аяқтау мүмкін болмады. Сілтемені тексеріп, қайталап көріңіз.",
+        "Khmer": "មិន|អាច|បញ្ចប់|ការទាញយក|បាន|ទេ។ សូម|ពិនិត្យ|មើល|តំណ រួច|ព្យាយាម|ម្ដង|ទៀត។",
         "Malayalam": "ഡൗൺലോഡ് പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല. ലിങ്ക് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക."
     },
     "msg_aviso_titulo": {
@@ -2494,6 +2726,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ચેતવણી",
         "Punjabi": "ਚੇਤਾਵਨੀ",
         "Kannada": "ಎಚ್ಚರಿಕೆ",
+        "Azerbaijani": "Xəbərdarlıq",
+        "Haitian Creole": "Avètisman",
+        "Igbo": "Ịdọ aka na ntị",
+        "Kazakh": "Ескерту",
+        "Khmer": "ការព្រមាន",
         "Malayalam": "മുന്നറിയിപ്പ്"
     },
     "msg_aviso_url": {
@@ -2554,6 +2791,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કૃપા કરીને માન્ય URL દાખલ કરો",
         "Punjabi": "ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਵੈਧ URL ਦਰਜ ਕਰੋ",
         "Kannada": "ದಯವಿಟ್ಟು ಮಾನ್ಯವಾದ URL ನಮೂದಿಸಿ",
+        "Azerbaijani": "Zəhmət olmasa, düzgün URL daxil edin",
+        "Haitian Creole": "Tanpri antre yon URL ki valab",
+        "Igbo": "Biko tinye URL ziri ezi",
+        "Kazakh": "Жарамды URL адресін енгізіңіз",
+        "Khmer": "សូម|បញ្ចូល URL ដែល|ត្រឹមត្រូវ",
         "Malayalam": "സാധുവായ ഒരു URL നൽകുക"
     },
     "progresso_baixando": {
@@ -2614,6 +2856,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ થઈ રહ્યું છે",
         "Punjabi": "ਡਾਊਨਲੋਡ ਹੋ ਰਿਹਾ ਹੈ",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ",
+        "Azerbaijani": "Endirilir",
+        "Haitian Creole": "Ap telechaje",
+        "Igbo": "Na-ebudata",
+        "Kazakh": "Жүктеп алынуда",
+        "Khmer": "កំពុង|ទាញយក",
         "Malayalam": "ഡൗൺലോഡ് ചെയ്യുന്നു"
     },
     "progresso_vel": {
@@ -2674,6 +2921,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઝડપ",
         "Punjabi": "ਰਫ਼ਤਾਰ",
         "Kannada": "ವೇಗ",
+        "Azerbaijani": "Sürət",
+        "Haitian Creole": "Vitès",
+        "Igbo": "Ọsọ",
+        "Kazakh": "Жылдамдық",
+        "Khmer": "ល្បឿន",
         "Malayalam": "വേഗത"
     },
     "progresso_tempo": {
@@ -2734,6 +2986,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "બાકી સમય",
         "Punjabi": "ਬਾਕੀ ਸਮਾਂ",
         "Kannada": "ಉಳಿದ ಸಮಯ",
+        "Azerbaijani": "Qalan vaxt",
+        "Haitian Creole": "Tan ki rete",
+        "Igbo": "Oge fọdụrụ",
+        "Kazakh": "Қалған уақыт",
+        "Khmer": "ពេល|នៅសល់",
         "Malayalam": "ശേഷിക്കുന്ന സമയം"
     },
     "progresso_init": {
@@ -2794,6 +3051,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ શરૂ થઈ રહ્યું છે...",
         "Punjabi": "ਡਾਊਨਲੋਡ ਸ਼ੁਰੂ ਹੋ ਰਿਹਾ ਹੈ...",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ...",
+        "Azerbaijani": "Endirmə başladılır...",
+        "Haitian Creole": "Telechajman an ap kòmanse...",
+        "Igbo": "Na-amalite nbudata...",
+        "Kazakh": "Жүктеп алу басталуда...",
+        "Khmer": "កំពុង|ចាប់ផ្ដើម|ទាញយក...",
         "Malayalam": "ഡൗൺലോഡ് ആരംഭിക്കുന്നു..."
     },
     "progresso_convertendo": {
@@ -2854,6 +3116,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ થયું - કૃપા કરીને રૂપાંતરણની રાહ જુઓ (FFmpeg)...",
         "Punjabi": "ਡਾਊਨਲੋਡ ਹੋ ਗਿਆ - ਕਿਰਪਾ ਕਰਕੇ ਰੂਪਾਂਤਰਨ ਦੀ ਉਡੀਕ ਕਰੋ (FFmpeg)...",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ - ಪರಿವರ್ತನೆಗಾಗಿ ದಯವಿಟ್ಟು ಕಾಯಿರಿ (FFmpeg)...",
+        "Azerbaijani": "Endirildi - Konvertasiyanı gözləyin (FFmpeg)...",
+        "Haitian Creole": "Telechajman an fini - Tanpri tann konvèsyon an (FFmpeg)...",
+        "Igbo": "E budatala ya - Biko chere ka a tụgharịa ya (FFmpeg)...",
+        "Kazakh": "Жүктеп алынды - Түрлендіру аяқталғанша күтіңіз (FFmpeg)...",
+        "Khmer": "បាន|ទាញយក - សូម|រង់ចាំ|ការបំប្លែង (FFmpeg)...",
         "Malayalam": "ഡൗൺലോഡ് ചെയ്തു - പരിവർത്തനത്തിനായി കാത്തിരിക്കുക (FFmpeg)..."
     },
     "btn_baixar_inativo": {
@@ -2914,6 +3181,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "તૈયાર થઈ રહ્યું છે...",
         "Punjabi": "ਤਿਆਰੀ ਹੋ ਰਹੀ ਹੈ...",
         "Kannada": "ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ...",
+        "Azerbaijani": "Hazırlanır...",
+        "Haitian Creole": "Ap prepare...",
+        "Igbo": "Na-akwadebe...",
+        "Kazakh": "Дайындалуда...",
+        "Khmer": "កំពុង|រៀបចំ...",
         "Malayalam": "തയ്യാറാക്കുന്നു..."
     },
     "msg_excluir_titulo": {
@@ -2974,6 +3246,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ કાઢી નાખો",
         "Punjabi": "ਡਾਊਨਲੋਡ ਮਿਟਾਓ",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಅಳಿಸಿ",
+        "Azerbaijani": "Endirməni sil",
+        "Haitian Creole": "Efase telechajman an",
+        "Igbo": "Hichapụ nbudata",
+        "Kazakh": "Жүктеп алуды жою",
+        "Khmer": "លុប|ការទាញយក",
         "Malayalam": "ഡൗൺലോഡ് ഇല്ലാതാക്കുക"
     },
     "msg_excluir_texto": {
@@ -3034,6 +3311,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "શું તમે ખરેખર આ ડાઉનલોડ રદ કરીને તેની પ્રગતિ કાઢી નાખવા માંગો છો?",
         "Punjabi": "ਕੀ ਤੁਸੀਂ ਯਕੀਨਨ ਇਸ ਡਾਊਨਲੋਡ ਨੂੰ ਰੱਦ ਕਰਕੇ ਇਸਦੀ ਪ੍ਰਗਤੀ ਮਿਟਾਉਣਾ ਚਾਹੁੰਦੇ ਹੋ?",
         "Kannada": "ಈ ಡೌನ್‌ಲೋಡ್ ಅನ್ನು ರದ್ದುಗೊಳಿಸಿ ಅದರ ಪ್ರಗತಿಯನ್ನು ಅಳಿಸಲು ನೀವು ಖಚಿತವಾಗಿ ಬಯಸುವಿರಾ?",
+        "Azerbaijani": "Bu endirməni ləğv etmək və endirilmiş hissəni silmək istədiyinizə əminsiniz?",
+        "Haitian Creole": "Èske ou sèten ou vle anile telechajman sa a epi efase sa ki te deja telechaje?",
+        "Igbo": "I ji n'aka na ị chọrọ ịkagbu nbudata a ma hichapụ ihe e budatara na ya?",
+        "Kazakh": "Бұл жүктеп алудан бас тартып, оның барысын шынымен жойғыңыз келе ме?",
+        "Khmer": "តើ|អ្នក|ពិតជា|ចង់|បោះបង់ និង|លុប|វឌ្ឍនភាព|នៃ|ការទាញយក|នេះ|មែន|ទេ?",
         "Malayalam": "ഈ ഡൗൺലോഡ് റദ്ദാക്കി അതിന്റെ പുരോഗതി ഇല്ലാതാക്കണമെന്ന് നിങ്ങൾക്ക് ഉറപ്പാണോ?"
     },
     "msg_salvar_como": {
@@ -3094,6 +3376,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ રીતે સાચવો...",
         "Punjabi": "ਇਸ ਵਜੋਂ ਸੰਭਾਲੋ...",
         "Kannada": "ಹೀಗೆ ಉಳಿಸಿ...",
+        "Azerbaijani": "Fərqli saxla...",
+        "Haitian Creole": "Anrejistre kòm...",
+        "Igbo": "Chekwaa dị ka...",
+        "Kazakh": "Басқаша сақтау...",
+        "Khmer": "រក្សាទុក|ជា...",
         "Malayalam": "ഇങ്ങനെ സംരക്ഷിക്കുക..."
     },
     "menu_colar": {
@@ -3154,6 +3441,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પેસ્ટ કરો",
         "Punjabi": "ਪੇਸਟ ਕਰੋ",
         "Kannada": "ಅಂಟಿಸಿ",
+        "Azerbaijani": "Yapışdır",
+        "Haitian Creole": "Kole",
+        "Igbo": "Tapawa",
+        "Kazakh": "Кірістіру",
+        "Khmer": "បិទភ្ជាប់",
         "Malayalam": "ഒട്ടിക്കുക"
     },
     "menu_apagar": {
@@ -3214,6 +3506,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કાઢી નાખો",
         "Punjabi": "ਮਿਟਾਓ",
         "Kannada": "ಅಳಿಸಿ",
+        "Azerbaijani": "Təmizlə",
+        "Haitian Creole": "Efase",
+        "Igbo": "Hichapụ",
+        "Kazakh": "Жою",
+        "Khmer": "លុប",
         "Malayalam": "ഇല്ലാതാക്കുക"
     },
     "btn_limpar_processos": {
@@ -3274,6 +3571,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "અટકેલી પ્રક્રિયાઓ બંધ કરો",
         "Punjabi": "ਅਟਕੀਆਂ ਪ੍ਰਕਿਰਿਆਵਾਂ ਬੰਦ ਕਰੋ",
         "Kannada": "ಸಿಲುಕಿದ ಪ್ರಕ್ರಿಯೆಗಳನ್ನು ನಿಲ್ಲಿಸಿ",
+        "Azerbaijani": "Qalıq prosesləri sonlandır",
+        "Haitian Creole": "Fèmen pwosesis ki rete bloke yo",
+        "Igbo": "Kwụsị usoro ndị fọdụrụ n'azụ",
+        "Kazakh": "Қалып қойған процестерді аяқтау",
+        "Khmer": "បញ្ចប់|ដំណើរការ|ដែល|នៅ|សេសសល់",
         "Malayalam": "കുടുങ്ങിയ പ്രോസസ്സുകൾ നിർത്തുക"
     },
     "msg_confirm_limpeza_titulo": {
@@ -3334,6 +3636,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પ્રક્રિયા સફાઈ",
         "Punjabi": "ਪ੍ਰਕਿਰਿਆ ਸਫ਼ਾਈ",
         "Kannada": "ಪ್ರಕ್ರಿಯೆ ಸ್ವಚ್ಛತೆ",
+        "Azerbaijani": "Proseslərin təmizlənməsi",
+        "Haitian Creole": "Netwayaj pwosesis yo",
+        "Igbo": "Nhicha usoro",
+        "Kazakh": "Процестерді тазалау",
+        "Khmer": "ការសម្អាត|ដំណើរការ",
         "Malayalam": "പ്രോസസ്സ് ക്ലീനപ്പ്"
     },
     "msg_confirm_limpeza_texto": {
@@ -3394,6 +3701,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "શું તમે ખરેખર એપ્લિકેશનની બૅકગ્રાઉન્ડ પ્રક્રિયાઓ સમાપ્ત કરવા માંગો છો?",
         "Punjabi": "ਕੀ ਤੁਸੀਂ ਯਕੀਨਨ ਐਪਲੀਕੇਸ਼ਨ ਦੀਆਂ ਬੈਕਗ੍ਰਾਊਂਡ ਪ੍ਰਕਿਰਿਆਵਾਂ ਨੂੰ ਖ਼ਤਮ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?",
         "Kannada": "ಅಪ್ಲಿಕೇಶನ್‌ನ ಹಿನ್ನೆಲೆ ಪ್ರಕ್ರಿಯೆಗಳನ್ನು ಕೊನೆಗೊಳಿಸಲು ನೀವು ಖಚಿತವಾಗಿ ಬಯಸುವಿರಾ?",
+        "Azerbaijani": "Tətbiqin arxa fon proseslərini sonlandırmaq istədiyinizə əminsiniz?",
+        "Haitian Creole": "Èske ou sèten ou vle fèmen pwosesis aplikasyon an k ap travay an aryèplan yo?",
+        "Igbo": "I ji n'aka na ị chọrọ ịkwụsị usoro ngwa a ndị na-arụ ọrụ n'azụ?",
+        "Kazakh": "Қолданбаның фондық процестерін шынымен аяқтағыңыз келе ме?",
+        "Khmer": "តើ|អ្នក|ពិតជា|ចង់|បញ្ចប់|ដំណើរការ|ក្នុង|ផ្ទៃខាងក្រោយ|របស់|កម្មវិធី|មែន|ទេ?",
         "Malayalam": "ആപ്ലിക്കേഷന്റെ പശ്ചാത്തല പ്രോസസ്സുകൾ അവസാനിപ്പിക്കണമെന്ന് നിങ്ങൾക്ക് ഉറപ്പാണോ?"
     },
     "msg_sucesso_limpeza_titulo": {
@@ -3454,6 +3766,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સફળતા",
         "Punjabi": "ਸਫਲਤਾ",
         "Kannada": "ಯಶಸ್ವಿ",
+        "Azerbaijani": "Uğurlu",
+        "Haitian Creole": "Siksè",
+        "Igbo": "Ọ gara nke ọma",
+        "Kazakh": "Сәтті аяқталды",
+        "Khmer": "ជោគជ័យ",
         "Malayalam": "വിജയം"
     },
     "msg_sucesso_limpeza_texto": {
@@ -3514,6 +3831,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ગૌણ પ્રક્રિયાઓ સમાપ્ત કરવામાં આવી",
         "Punjabi": "ਸਹਾਇਕ ਪ੍ਰਕਿਰਿਆਵਾਂ ਖ਼ਤਮ ਕਰ ਦਿੱਤੀਆਂ ਗਈਆਂ",
         "Kannada": "ದ್ವಿತೀಯ ಪ್ರಕ್ರಿಯೆಗಳನ್ನು ಕೊನೆಗೊಳಿಸಲಾಗಿದೆ",
+        "Azerbaijani": "Qalıq proseslər sonlandırıldı",
+        "Haitian Creole": "Pwosesis segondè yo fèmen",
+        "Igbo": "A kwụsịla usoro ndị na-arụ ọrụ n'azụ",
+        "Kazakh": "Қосалқы процестер аяқталды",
+        "Khmer": "បាន|បញ្ចប់|ដំណើរការ|ដែល|នៅ|សេសសល់|ហើយ",
         "Malayalam": "ദ്വിതീയ പ്രോസസ്സുകൾ അവസാനിപ്പിച്ചു"
     },
     "btn_salvar_config": {
@@ -3574,6 +3896,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સાચવો અને લાગુ કરો",
         "Punjabi": "ਸੰਭਾਲੋ ਅਤੇ ਲਾਗੂ ਕਰੋ",
         "Kannada": "ಉಳಿಸಿ ಮತ್ತು ಅನ್ವಯಿಸಿ",
+        "Azerbaijani": "Saxla və tətbiq et",
+        "Haitian Creole": "Anrejistre epi aplike",
+        "Igbo": "Chekwaa ma tinye n'ọrụ",
+        "Kazakh": "Сақтау және қолдану",
+        "Khmer": "រក្សាទុក និង|អនុវត្ត",
         "Malayalam": "സംരക്ഷിച്ച് പ്രയോഗിക്കുക"
     },
     "msg_confirm_salvar_titulo": {
@@ -3634,6 +3961,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પુષ્ટિ કરો",
         "Punjabi": "ਪੁਸ਼ਟੀ ਕਰੋ",
         "Kannada": "ದೃಢೀಕರಿಸಿ",
+        "Azerbaijani": "Təsdiq",
+        "Haitian Creole": "Konfime",
+        "Igbo": "Kwenye",
+        "Kazakh": "Растау",
+        "Khmer": "បញ្ជាក់",
         "Malayalam": "സ്ഥിരീകരിക്കുക"
     },
     "msg_confirm_salvar_texto": {
@@ -3694,6 +4026,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "શું તમે ખરેખર વર્તમાન સેટિંગ્સ સાચવવા માંગો છો?",
         "Punjabi": "ਕੀ ਤੁਸੀਂ ਯਕੀਨਨ ਮੌਜੂਦਾ ਸੈਟਿੰਗਾਂ ਸੰਭਾਲਣਾ ਚਾਹੁੰਦੇ ਹੋ?",
         "Kannada": "ಪ್ರಸ್ತುತ ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಉಳಿಸಲು ನೀವು ಖಚಿತವಾಗಿ ಬಯಸುವಿರಾ?",
+        "Azerbaijani": "Cari ayarları saxlamaq istədiyinizə əminsiniz?",
+        "Haitian Creole": "Èske ou sèten ou vle anrejistre paramèt aktyèl yo?",
+        "Igbo": "I ji n'aka na ị chọrọ ichekwa ntọala ndị dị ugbu a?",
+        "Kazakh": "Ағымдағы баптауларды шынымен сақтағыңыз келе ме?",
+        "Khmer": "តើ|អ្នក|ពិតជា|ចង់|រក្សាទុក|ការកំណត់|បច្ចុប្បន្ន|មែន|ទេ?",
         "Malayalam": "നിലവിലെ ക്രമീകരണങ്ങൾ സംരക്ഷിക്കണമെന്ന് നിങ്ങൾക്ക് ഉറപ്പാണോ?"
     },
     "msg_sucesso_salvar_texto": {
@@ -3754,6 +4091,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સેટિંગ્સ સફળતાપૂર્વક સાચવવામાં આવી",
         "Punjabi": "ਸੈਟਿੰਗਾਂ ਸਫਲਤਾਪੂਰਵਕ ਸੰਭਾਲੀਆਂ ਗਈਆਂ",
         "Kannada": "ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಉಳಿಸಲಾಗಿದೆ",
+        "Azerbaijani": "Ayarlar uğurla saxlanıldı",
+        "Haitian Creole": "Paramèt yo anrejistre avèk siksè",
+        "Igbo": "E chekwara ntọala nke ọma",
+        "Kazakh": "Баптаулар сәтті сақталды",
+        "Khmer": "បាន|រក្សាទុក|ការកំណត់|ដោយ|ជោគជ័យ",
         "Malayalam": "ക്രമീകരണങ്ങൾ വിജയകരമായി സംരക്ഷിച്ചു"
     },
     "lbl_desativar_animacoes": {
@@ -3814,6 +4156,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "એનિમેશન બંધ કરો",
         "Punjabi": "ਐਨੀਮੇਸ਼ਨ ਬੰਦ ਕਰੋ",
         "Kannada": "ಅನಿಮೇಷನ್ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ",
+        "Azerbaijani": "Animasiyaları söndür",
+        "Haitian Creole": "Dezaktive animasyon yo",
+        "Igbo": "Gbanyụọ animation",
+        "Kazakh": "Анимацияларды өшіру",
+        "Khmer": "បិទ|ចលនា",
         "Malayalam": "ആനിമേഷനുകൾ ഓഫാക്കുക"
     },
     "btn_sim": {
@@ -3874,6 +4221,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "હા",
         "Punjabi": "ਹਾਂ",
         "Kannada": "ಹೌದು",
+        "Azerbaijani": "Bəli",
+        "Haitian Creole": "Wi",
+        "Igbo": "Ee",
+        "Kazakh": "Иә",
+        "Khmer": "បាទ/ចាស",
         "Malayalam": "അതെ"
     },
     "btn_nao": {
@@ -3934,6 +4286,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ના",
         "Punjabi": "ਨਹੀਂ",
         "Kannada": "ಇಲ್ಲ",
+        "Azerbaijani": "Xeyr",
+        "Haitian Creole": "Non",
+        "Igbo": "Mba",
+        "Kazakh": "Жоқ",
+        "Khmer": "ទេ",
         "Malayalam": "ഇല്ല"
     },
 
@@ -3996,6 +4353,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ગુણવત્તા:",
         "Punjabi": "ਗੁਣਵੱਤਾ:",
         "Kannada": "ಗುಣಮಟ್ಟ:",
+        "Azerbaijani": "Keyfiyyət:",
+        "Haitian Creole": "Kalite:",
+        "Igbo": "Kwọliti:",
+        "Kazakh": "Сапа:",
+        "Khmer": "គុណភាព:",
         "Malayalam": "നിലവാരം:"
     },
 
@@ -4059,6 +4421,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ક્રમિક સંગ્રહ",
         "Punjabi": "ਕ੍ਰਮਵਾਰ ਸੰਗ੍ਰਹਿ",
         "Kannada": "ಅನುಕ್ರಮ ಸಂಗ್ರಹಣೆ",
+        "Azerbaijani": "Ardıcıl endirmə",
+        "Haitian Creole": "Telechajman youn apre lòt",
+        "Igbo": "Nbudata n'usoro",
+        "Kazakh": "Ретімен жүктеп алу",
+        "Khmer": "ការទាញយក|តាម|លំដាប់",
         "Malayalam": "തുടർച്ചയായ ആർക്കൈവിംഗ്"
     },
     "seq_instrucao": {
@@ -4119,6 +4486,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "લિંક્સને અર્ધવિરામ (;) થી અલગ કરીને પેસ્ટ કરો. તે એક પછી એક ડાઉનલોડ થશે (વધુમાં વધુ {limite} લિંક્સ)",
         "Punjabi": "ਲਿੰਕਾਂ ਨੂੰ ਸੈਮੀਕੋਲਨ (;) ਨਾਲ ਵੱਖ ਕਰਕੇ ਪੇਸਟ ਕਰੋ। ਉਹ ਇੱਕ ਤੋਂ ਬਾਅਦ ਇੱਕ ਡਾਊਨਲੋਡ ਹੋਣਗੇ (ਵੱਧ ਤੋਂ ਵੱਧ {limite} ਲਿੰਕ)",
         "Kannada": "ಲಿಂಕ್‌ಗಳನ್ನು ಅರ್ಧವಿರಾಮ (;) ಬಳಸಿ ಬೇರ್ಪಡಿಸಿ ಅಂಟಿಸಿ. ಅವು ಒಂದರ ನಂತರ ಒಂದರಂತೆ ಡೌನ್‌ಲೋಡ್ ಆಗುತ್ತವೆ (ಗರಿಷ್ಠ {limite} ಲಿಂಕ್‌ಗಳು)",
+        "Azerbaijani": "Keçidləri nöqtəli vergüllə (;) ayıraraq yapışdırın. Onlar bir-birinin ardınca endiriləcək (ən çoxu {limite} keçid)",
+        "Haitian Creole": "Kole lyen yo epi separe yo ak pwen vigil (;). Y ap telechaje youn apre lòt (jiska {limite} lyen)",
+        "Igbo": "Tapawa njikọ ndị ahụ, jiri akara (;) kewaa ha. A ga-ebudata ha otu n'otu (ruo njikọ {limite})",
+        "Kazakh": "Сілтемелерді нүктелі үтірмен (;) бөліп кірістіріңіз. Олар бірінен соң бірі жүктеп алынады (ең көбі {limite} сілтеме)",
+        "Khmer": "សូម|បិទភ្ជាប់|តំណ|ដែល|ខណ្ឌ|ដោយ|សញ្ញា|ចំណុចក្បៀស (;)។ តំណ|ទាំងនោះ|នឹង|ត្រូវ|បាន|ទាញយក|ម្ដង|មួយៗ|តាម|លំដាប់ (រហូត|ដល់ {limite} តំណ)",
         "Malayalam": "ലിങ്കുകൾ അർധവിരാമം (;) ഉപയോഗിച്ച് വേർതിരിച്ച് ഒട്ടിക്കുക. അവ ഒന്നിനുപുറകെ ഒന്നായി ഡൗൺലോഡ് ചെയ്യപ്പെടും (പരമാവധി {limite} ലിങ്കുകൾ)"
     },
     "seq_contador": {
@@ -4179,6 +4551,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "લિંક્સ: {n}/{limite}",
         "Punjabi": "ਲਿੰਕ: {n}/{limite}",
         "Kannada": "ಲಿಂಕ್‌ಗಳು: {n}/{limite}",
+        "Azerbaijani": "Keçidlər: {n}/{limite}",
+        "Haitian Creole": "Lyen: {n}/{limite}",
+        "Igbo": "Njikọ: {n}/{limite}",
+        "Kazakh": "Сілтемелер: {n}/{limite}",
+        "Khmer": "តំណ: {n}/{limite}",
         "Malayalam": "ലിങ്കുകൾ: {n}/{limite}"
     },
     "btn_limpar_fila": {
@@ -4239,6 +4616,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કતાર સાફ કરો",
         "Punjabi": "ਕਤਾਰ ਸਾਫ਼ ਕਰੋ",
         "Kannada": "ಸರದಿ ತೆರವುಗೊಳಿಸಿ",
+        "Azerbaijani": "Növbəni təmizlə",
+        "Haitian Creole": "Vide lis datant lan",
+        "Igbo": "Hichaa ahịrị",
+        "Kazakh": "Кезекті тазалау",
+        "Khmer": "សម្អាត|ជួរ|ទាញយក",
         "Malayalam": "ക്യൂ മായ്ക്കുക"
     },
     "btn_salvar_fila": {
@@ -4299,6 +4681,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કતાર સાચવો",
         "Punjabi": "ਕਤਾਰ ਸੰਭਾਲੋ",
         "Kannada": "ಸರದಿ ಉಳಿಸಿ",
+        "Azerbaijani": "Növbəni saxla",
+        "Haitian Creole": "Anrejistre lis datant lan",
+        "Igbo": "Chekwaa ahịrị",
+        "Kazakh": "Кезекті сақтау",
+        "Khmer": "រក្សាទុក|ជួរ|ទាញយក",
         "Malayalam": "ക്യൂ സംരക്ഷിക്കുക"
     },
     "seq_invalidos": {
@@ -4359,6 +4746,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "આ માન્ય લિંક્સ નથી (તે http:// અથવા https:// થી શરૂ થવી જોઈએ અને તેમાં ખાલી જગ્યા ન હોવી જોઈએ):",
         "Punjabi": "ਇਹ ਵੈਧ ਲਿੰਕ ਨਹੀਂ ਹਨ (ਇਹਨਾਂ ਨੂੰ http:// ਜਾਂ https:// ਨਾਲ ਸ਼ੁਰੂ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ ਅਤੇ ਇਹਨਾਂ ਵਿੱਚ ਖਾਲੀ ਥਾਂ ਨਹੀਂ ਹੋਣੀ ਚਾਹੀਦੀ):",
         "Kannada": "ಇವು ಮಾನ್ಯವಾದ ಲಿಂಕ್‌ಗಳಲ್ಲ (ಇವು http:// ಅಥವಾ https:// ನಿಂದ ಆರಂಭವಾಗಬೇಕು ಮತ್ತು ಇವುಗಳಲ್ಲಿ ಖಾಲಿ ಜಾಗ ಇರಬಾರದು):",
+        "Azerbaijani": "Bu elementlər düzgün keçid deyil (keçid http:// və ya https:// ilə başlamalıdır və tərkibində boşluq olmamalıdır):",
+        "Haitian Creole": "Eleman sa yo pa lyen ki valab (yo dwe kòmanse ak http:// oswa https:// epi yo pa ka gen espas ladan yo):",
+        "Igbo": "Ihe ndị a abụghị njikọ ziri ezi (ha ga-ejirịrị http:// ma ọ bụ https:// malite, ha ekwesịghịkwa inwe oghere):",
+        "Kazakh": "Бұл элементтер жарамды сілтеме емес (сілтеме http:// немесе https:// деп басталуы және бос орынсыз жазылуы керек):",
+        "Khmer": "ធាតុ|ទាំងនេះ|មិន|មែន|ជា|តំណ|ត្រឹមត្រូវ|ទេ (តំណ|ត្រូវ|ចាប់ផ្ដើម|ដោយ http:// ឬ https:// ហើយ|មិន|អាច|មាន|ដកឃ្លា):",
         "Malayalam": "ഇവ സാധുവായ ലിങ്കുകളല്ല (ഇവ http:// അല്ലെങ്കിൽ https:// എന്നതിൽ ആരംഭിക്കണം, ഇവയിൽ സ്‌പേസുകൾ പാടില്ല):"
     },
     "seq_limite": {
@@ -4419,6 +4811,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "દરેક કતારની મર્યાદા {limite} લિંક્સ છે, અને તમે {n} પેસ્ટ કરી છે.",
         "Punjabi": "ਹਰ ਕਤਾਰ ਦੀ ਸੀਮਾ {limite} ਲਿੰਕ ਹੈ, ਅਤੇ ਤੁਸੀਂ {n} ਪੇਸਟ ਕੀਤੇ ਹਨ।",
         "Kannada": "ಪ್ರತಿ ಸರದಿಗೆ ಮಿತಿ {limite} ಲಿಂಕ್‌ಗಳು, ಆದರೆ ನೀವು {n} ಲಿಂಕ್‌ಗಳನ್ನು ಅಂಟಿಸಿದ್ದೀರಿ.",
+        "Azerbaijani": "Bir növbə üçün limit {limite} keçiddir, siz isə {n} keçid yapışdırmısınız.",
+        "Haitian Creole": "Limit la se {limite} lyen pou chak lis datant, epi ou kole {n}.",
+        "Igbo": "Oke ya bụ njikọ {limite} n'ahịrị ọ bụla, mana ị tapawara {n}.",
+        "Kazakh": "Бір кезектегі сілтемелердің шекті саны: {limite}. Сіз кірістірген сілтемелер саны: {n}.",
+        "Khmer": "ចំនួន|អតិបរមា|គឺ {limite} តំណ|ក្នុង|ជួរ|ទាញយក|នីមួយៗ ហើយ|អ្នក|បាន|បិទភ្ជាប់ {n} តំណ។",
         "Malayalam": "ഒരു ക്യൂവിൽ പരമാവധി {limite} ലിങ്കുകളാണ് അനുവദനീയം, എന്നാൽ നിങ്ങൾ {n} എണ്ണം ഒട്ടിച്ചു."
     },
     "seq_confirmar_texto": {
@@ -4479,6 +4876,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કુલ ફાઇલો: {n}. શું તમે આ કતાર સાચવવા માંગો છો?",
         "Punjabi": "ਕੁੱਲ ਫ਼ਾਈਲਾਂ: {n}। ਕੀ ਤੁਸੀਂ ਇਹ ਕਤਾਰ ਸੰਭਾਲਣਾ ਚਾਹੁੰਦੇ ਹੋ?",
         "Kannada": "ಒಟ್ಟು ಫೈಲ್‌ಗಳು: {n}. ಈ ಸರದಿಯನ್ನು ಉಳಿಸಲು ನೀವು ಬಯಸುವಿರಾ?",
+        "Azerbaijani": "Faylların ümumi sayı: {n}. Bu növbəni saxlamaq istəyirsiniz?",
+        "Haitian Creole": "Kantite fichye: {n}. Èske ou vle anrejistre lis datant sa a?",
+        "Igbo": "Ngụkọta faịlụ: {n}. Ị chọrọ ichekwa ahịrị a?",
+        "Kazakh": "Барлық файл саны: {n}. Бұл кезекті сақтағыңыз келе ме?",
+        "Khmer": "ឯកសារ|សរុប: {n}។ តើ|អ្នក|ចង់|រក្សាទុក|ជួរ|ទាញយក|នេះ|ទេ?",
         "Malayalam": "ആകെ ഫയലുകൾ: {n}. ഈ ക്യൂ സംരക്ഷിക്കണോ?"
     },
     "seq_texto_entrada": {
@@ -4539,6 +4941,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ક્રમિક ગોઠવણી દ્વારા ડાઉનલોડ",
         "Punjabi": "ਕ੍ਰਮਵਾਰ ਸੰਰਚਨਾ ਰਾਹੀਂ ਡਾਊਨਲੋਡ",
         "Kannada": "ಅನುಕ್ರಮ ಸಂರಚನೆಯ ಮೂಲಕ ಡೌನ್‌ಲೋಡ್",
+        "Azerbaijani": "Ardıcıl növbə üzrə endirmə",
+        "Haitian Creole": "Telechajman ak lis datant lan",
+        "Igbo": "Nbudata site n'ahịrị e chekwara",
+        "Kazakh": "Сақталған кезек бойынша жүктеп алу",
+        "Khmer": "ទាញយក|តាម|លំដាប់|ពី|ជួរ|ដែល|បាន|រក្សាទុក",
         "Malayalam": "തുടർച്ചയായ ക്രമീകരണം വഴി ഡൗൺലോഡ്"
     },
     "seq_resumo_falhas": {
@@ -4599,6 +5006,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કતાર પૂર્ણ થઈ, પરંતુ {total} માંથી {falhas} ડાઉનલોડ નિષ્ફળ ગયા:",
         "Punjabi": "ਕਤਾਰ ਪੂਰੀ ਹੋ ਗਈ, ਪਰ {total} ਵਿੱਚੋਂ {falhas} ਡਾਊਨਲੋਡ ਅਸਫਲ ਰਹੇ:",
         "Kannada": "ಸರದಿ ಮುಗಿದಿದೆ, ಆದರೆ ಒಟ್ಟು {total} ಡೌನ್‌ಲೋಡ್‌ಗಳಲ್ಲಿ {falhas} ವಿಫಲವಾಗಿವೆ:",
+        "Azerbaijani": "Növbə başa çatdı, lakin bəzi endirmələr uğursuz oldu ({falhas}/{total}):",
+        "Haitian Creole": "Lis datant lan fini, men {falhas} nan {total} telechajman yo echwe:",
+        "Igbo": "Ahịrị ahụ agwụla, mana {falhas} n'ime nbudata {total} dara ada:",
+        "Kazakh": "Кезек аяқталды, бірақ жүктеп алынбаған файлдар бар ({falhas}/{total}):",
+        "Khmer": "ជួរ|ទាញយក|បាន|បញ្ចប់ ប៉ុន្តែ|ការទាញយក {falhas} ក្នុង|ចំណោម {total} បាន|បរាជ័យ:",
         "Malayalam": "ക്യൂ പൂർത്തിയായി, എന്നാൽ ആകെ {total} ഡൗൺലോഡുകളിൽ {falhas} എണ്ണം പരാജയപ്പെട്ടു:"
     },
     # Aviso de pasta padrão que não existe mais (apagada ou num disco desconectado)
@@ -4660,6 +5072,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડિફૉલ્ટ ફોલ્ડર મળ્યું નથી (તે કાઢી નાખવામાં આવ્યું હોય અથવા ડિસ્કનેક્ટ થયેલી ડ્રાઇવ પર હોય એવું બની શકે). આ ડાઉનલોડ ક્યાં સાચવવું તે પસંદ કરો.",
         "Punjabi": "ਡਿਫ਼ੌਲਟ ਫ਼ੋਲਡਰ ਨਹੀਂ ਮਿਲਿਆ (ਹੋ ਸਕਦਾ ਹੈ ਇਹ ਮਿਟਾ ਦਿੱਤਾ ਗਿਆ ਹੋਵੇ ਜਾਂ ਕਿਸੇ ਡਿਸਕਨੈਕਟ ਕੀਤੀ ਡਰਾਈਵ ਉੱਤੇ ਹੋਵੇ)। ਚੁਣੋ ਕਿ ਇਹ ਡਾਊਨਲੋਡ ਕਿੱਥੇ ਸੰਭਾਲਣਾ ਹੈ।",
         "Kannada": "ಡೀಫಾಲ್ಟ್ ಫೋಲ್ಡರ್ ಕಂಡುಬಂದಿಲ್ಲ (ಅದನ್ನು ಅಳಿಸಿರಬಹುದು ಅಥವಾ ಅದು ಸಂಪರ್ಕ ಕಡಿತಗೊಂಡ ಡ್ರೈವ್‌ನಲ್ಲಿರಬಹುದು). ಈ ಡೌನ್‌ಲೋಡ್ ಅನ್ನು ಎಲ್ಲಿ ಉಳಿಸಬೇಕು ಎಂದು ಆಯ್ಕೆಮಾಡಿ.",
+        "Azerbaijani": "Standart qovluq tapılmadı (silinmiş və ya qoşulu olmayan diskdə ola bilər). Bu endirmənin harada saxlanılacağını seçin.",
+        "Haitian Creole": "Aplikasyon an pa jwenn dosye pa defo a (yo ka te efase l oswa li ka sou yon disk ki pa konekte). Chwazi ki kote pou anrejistre telechajman sa a.",
+        "Igbo": "A hụghị folda ndabara (o nwere ike ịbụ na e hichapụrụ ya ma ọ bụ na ọ dị na draịvụ e wepụrụ ewepụ). Họrọ ebe a ga-echekwa nbudata a.",
+        "Kazakh": "Әдепкі қалта табылмады (ол жойылған немесе ажыратылған дискіде болуы мүмкін). Жүктеп алынатын файлды қайда сақтау керегін таңдаңыз.",
+        "Khmer": "រក|មិន|ឃើញ|ថត|លំនាំដើម|ទេ (វា|អាច|ត្រូវ|បាន|លុប ឬ|ស្ថិត|នៅ|ក្នុង|ដ្រាយ|ដែល|បាន|ផ្ដាច់)។ សូម|ជ្រើសរើស|កន្លែង|រក្សាទុក|ការទាញយក|នេះ។",
         "Malayalam": "ഡിഫോൾട്ട് ഫോൾഡർ കണ്ടെത്തിയില്ല (അത് ഇല്ലാതാക്കിയിരിക്കാം, അല്ലെങ്കിൽ വിച്ഛേദിച്ച ഒരു ഡ്രൈവിലായിരിക്കാം). ഈ ഡൗൺലോഡ് എവിടെ സംരക്ഷിക്കണമെന്ന് തിരഞ്ഞെടുക്കുക."
     },
     # Resumo de playlist em que alguns vídeos não puderam ser baixados
@@ -4721,6 +5138,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પ્લેલિસ્ટ પૂર્ણ થઈ, પરંતુ {total} માંથી {falhas} વિડિયો ડાઉનલોડ થઈ શક્યા નથી (તે અનુપલબ્ધ અથવા ખાનગી હોઈ શકે છે).",
         "Punjabi": "ਪਲੇਲਿਸਟ ਪੂਰੀ ਹੋ ਗਈ, ਪਰ {total} ਵਿੱਚੋਂ {falhas} ਵੀਡੀਓ ਡਾਊਨਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ (ਹੋ ਸਕਦਾ ਹੈ ਉਹ ਉਪਲਬਧ ਨਾ ਹੋਣ ਜਾਂ ਨਿੱਜੀ ਹੋਣ)।",
         "Kannada": "ಪ್ಲೇಲಿಸ್ಟ್ ಮುಗಿದಿದೆ, ಆದರೆ ಒಟ್ಟು {total} ವೀಡಿಯೊಗಳಲ್ಲಿ {falhas} ಡೌನ್‌ಲೋಡ್ ಆಗಲಿಲ್ಲ (ಅವು ಲಭ್ಯವಿಲ್ಲದಿರಬಹುದು ಅಥವಾ ಖಾಸಗಿಯಾಗಿರಬಹುದು).",
+        "Azerbaijani": "Pleylist başa çatdı, lakin bəzi videoları endirmək mümkün olmadı: {falhas}/{total} (onlar əlçatmaz və ya şəxsi ola bilər).",
+        "Haitian Creole": "Playlist la fini, men {falhas} nan {total} videyo yo pa t ka telechaje (yo ka pa disponib oswa yo ka prive).",
+        "Igbo": "Playlist ahụ agwụla, mana enweghị ike ibudata {falhas} n'ime vidiyo {total} (o nwere ike ịbụ na ha adịghị ma ọ bụ na ha bụ nkeonwe).",
+        "Kazakh": "Ойнату тізімі аяқталды, бірақ жүктеп алынбаған видеолар бар: {falhas}/{total} (олар қолжетімсіз немесе жеке болуы мүмкін).",
+        "Khmer": "កម្រងវីដេអូ|បាន|បញ្ចប់ ប៉ុន្តែ|វីដេអូ {falhas} ក្នុង|ចំណោម {total} មិន|អាច|ទាញយក|បាន|ទេ (វីដេអូ|ទាំងនោះ|អាច|ជា|វីដេអូ|ឯកជន ឬ|មិន|អាច|ប្រើ|បាន)។",
         "Malayalam": "പ്ലേലിസ്റ്റ് പൂർത്തിയായി, എന്നാൽ ആകെ {total} വീഡിയോകളിൽ {falhas} എണ്ണം ഡൗൺലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല (അവ ലഭ്യമല്ലാത്തതോ സ്വകാര്യമോ ആയിരിക്കാം)."
     },
     # Aviso de que o config.json não pôde ser gravado
@@ -4782,6 +5204,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સેટિંગ્સ ડિસ્ક પર સાચવી શકાઈ નથી. તમે Crimson બંધ કરશો ત્યાં સુધી જ ફેરફારો રહેશે.",
         "Punjabi": "ਸੈਟਿੰਗਾਂ ਡਿਸਕ ਉੱਤੇ ਸੰਭਾਲੀਆਂ ਨਹੀਂ ਜਾ ਸਕੀਆਂ। ਬਦਲਾਅ ਸਿਰਫ਼ Crimson ਬੰਦ ਕਰਨ ਤੱਕ ਹੀ ਰਹਿਣਗੇ।",
         "Kannada": "ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಡಿಸ್ಕ್‌ಗೆ ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನೀವು Crimson ಅನ್ನು ಮುಚ್ಚುವವರೆಗೆ ಮಾತ್ರ ಬದಲಾವಣೆಗಳು ಉಳಿಯುತ್ತವೆ.",
+        "Azerbaijani": "Ayarları diskdə saxlamaq mümkün olmadı. Dəyişikliklər yalnız Crimson bağlanana qədər qüvvədə qalacaq.",
+        "Haitian Creole": "Paramèt yo pa t ka anrejistre sou disk la. Chanjman yo ap rete sèlman jiskaske ou fèmen Crimson.",
+        "Igbo": "Enweghị ike ichekwa ntọala na diski. Mgbanwe ndị ahụ ga-adị naanị ruo mgbe i mechiri Crimson.",
+        "Kazakh": "Баптауларды дискіге сақтау мүмкін болмады. Өзгерістер Crimson жабылғанша ғана күшінде болады.",
+        "Khmer": "មិន|អាច|រក្សាទុក|ការកំណត់|ទៅ|ក្នុង|ថាស|បាន|ទេ។ ការផ្លាស់ប្ដូរ|នឹង|មាន|ប្រសិទ្ធភាព|តែ|រហូត|ដល់|អ្នក|បិទ Crimson ប៉ុណ្ណោះ។",
         "Malayalam": "ക്രമീകരണങ്ങൾ ഡിസ്കിൽ സംരക്ഷിക്കാൻ കഴിഞ്ഞില്ല. നിങ്ങൾ Crimson അടയ്ക്കുന്നതുവരെ മാത്രമേ മാറ്റങ്ങൾ നിലനിൽക്കൂ."
     },
 
@@ -4844,6 +5271,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડિસ્કમાં પૂરતી જગ્યા નથી",
         "Punjabi": "ਡਿਸਕ ਵਿੱਚ ਲੋੜੀਂਦੀ ਥਾਂ ਨਹੀਂ ਹੈ",
         "Kannada": "ಡಿಸ್ಕ್‌ನಲ್ಲಿ ಸಾಕಷ್ಟು ಸ್ಥಳವಿಲ್ಲ",
+        "Azerbaijani": "Diskdə kifayət qədər yer yoxdur",
+        "Haitian Creole": "Pa gen ase espas sou disk la",
+        "Igbo": "Ohere diski ezughị",
+        "Kazakh": "Дискіде бос орын жеткіліксіз",
+        "Khmer": "ទំហំ|ថាស|មិន|គ្រប់គ្រាន់",
         "Malayalam": "ഡിസ്കിൽ ആവശ്യത്തിന് ഇടമില്ല"
     },
     "msg_disco_cheio_texto": {
@@ -4904,6 +5336,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડાઉનલોડ પૂર્ણ કરવા માટે ડિસ્કમાં પૂરતી જગ્યા નથી, તેથી તેને થોભાવવામાં આવ્યું છે. થોડી જગ્યા ખાલી કરો અને 'ચાલુ રાખો' પર ક્લિક કરો, અથવા તેને રદ કરવા માટે 'સમાપ્ત કરો' પર ક્લિક કરો.",
         "Punjabi": "ਡਾਊਨਲੋਡ ਪੂਰਾ ਕਰਨ ਲਈ ਡਿਸਕ ਵਿੱਚ ਲੋੜੀਂਦੀ ਥਾਂ ਨਹੀਂ ਹੈ, ਇਸ ਲਈ ਇਸਨੂੰ ਰੋਕ ਦਿੱਤਾ ਗਿਆ ਹੈ। ਕੁਝ ਥਾਂ ਖਾਲੀ ਕਰੋ ਅਤੇ 'ਜਾਰੀ ਰੱਖੋ' ਦਬਾਓ, ਜਾਂ ਇਸਨੂੰ ਰੱਦ ਕਰਨ ਲਈ 'ਸਮਾਪਤ ਕਰੋ' ਦਬਾਓ।",
         "Kannada": "ಡೌನ್‌ಲೋಡ್ ಪೂರ್ಣಗೊಳಿಸಲು ಡಿಸ್ಕ್‌ನಲ್ಲಿ ಸಾಕಷ್ಟು ಸ್ಥಳವಿಲ್ಲ, ಆದ್ದರಿಂದ ಅದನ್ನು ವಿರಾಮಗೊಳಿಸಲಾಗಿದೆ. ಸ್ವಲ್ಪ ಸ್ಥಳವನ್ನು ಖಾಲಿ ಮಾಡಿ 'ಮುಂದುವರಿಸಿ' ಕ್ಲಿಕ್ ಮಾಡಿ, ಅಥವಾ ಅದನ್ನು ರದ್ದುಗೊಳಿಸಲು 'ಮುಗಿಸಿ' ಕ್ಲಿಕ್ ಮಾಡಿ.",
+        "Azerbaijani": "Endirməni tamamlamaq üçün diskdə kifayət qədər yer yoxdur, buna görə də ona fasilə verildi. Yer boşaldın və 'Davam et' düyməsini klikləyin və ya ləğv etmək üçün 'Sonlandır' düyməsini klikləyin.",
+        "Haitian Creole": "Pa gen ase espas sou disk la pou fini telechajman an, kidonk li sou poz. Libere espas epi klike sou 'Kontinye', oswa klike sou 'Anile' pou anile telechajman an.",
+        "Igbo": "Ohere dị na diski ezughị iji mechaa nbudata ahụ, ya mere a kwụsịtụrụ ya. Wepụta ohere wee pịa \"Gaa n'ihu\", ma ọ bụ pịa \"Kwụsị\" iji kagbuo ya.",
+        "Kazakh": "Жүктеп алуды аяқтау үшін дискіде бос орын жеткіліксіз, сондықтан ол кідіртілді. Орын босатып, «Жалғастыру» түймесін басыңыз немесе жүктеп алудан бас тарту үшін «Аяқтау» түймесін басыңыз.",
+        "Khmer": "មិន|មាន|ទំហំ|ថាស|គ្រប់គ្រាន់|ដើម្បី|ទាញយក|ឱ្យ|ចប់|ទេ ដូច្នេះ|វា|ត្រូវ|បាន|ផ្អាក។ សូម|បង្កើន|ទំហំ|ទំនេរ រួច|ចុច 'បន្ត' ឬ|ចុច 'បញ្ចប់' ដើម្បី|បោះបង់|វា។",
         "Malayalam": "ഡൗൺലോഡ് പൂർത്തിയാക്കാൻ ഡിസ്കിൽ ആവശ്യത്തിന് ഇടമില്ലാത്തതിനാൽ അത് താൽക്കാലികമായി നിർത്തി. കുറച്ച് ഇടം ശൂന്യമാക്കിയ ശേഷം 'തുടരുക' ക്ലിക്ക് ചെയ്യുക, അല്ലെങ്കിൽ അത് റദ്ദാക്കാൻ 'അവസാനിപ്പിക്കുക' ക്ലിക്ക് ചെയ്യുക."
     },
     "btn_continuar": {
@@ -4964,6 +5401,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ચાલુ રાખો",
         "Punjabi": "ਜਾਰੀ ਰੱਖੋ",
         "Kannada": "ಮುಂದುವರಿಸಿ",
+        "Azerbaijani": "Davam et",
+        "Haitian Creole": "Kontinye",
+        "Igbo": "Gaa n'ihu",
+        "Kazakh": "Жалғастыру",
+        "Khmer": "បន្ត",
         "Malayalam": "തുടരുക"
     },
     "btn_finalizar": {
@@ -5024,6 +5466,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "સમાપ્ત કરો",
         "Punjabi": "ਸਮਾਪਤ ਕਰੋ",
         "Kannada": "ಮುಗಿಸಿ",
+        "Azerbaijani": "Sonlandır",
+        "Haitian Creole": "Anile",
+        "Igbo": "Kwụsị",
+        "Kazakh": "Аяқтау",
+        "Khmer": "បញ្ចប់",
         "Malayalam": "അവസാനിപ്പിക്കുക"
     },
 
@@ -5086,6 +5533,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ગંતવ્ય ફોલ્ડર પસંદ કરો",
         "Punjabi": "ਟਿਕਾਣਾ ਫ਼ੋਲਡਰ ਚੁਣੋ",
         "Kannada": "ಗಮ್ಯಸ್ಥಾನ ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ",
+        "Azerbaijani": "Təyinat qovluğunu seçin",
+        "Haitian Creole": "Chwazi dosye destinasyon an",
+        "Igbo": "Họrọ folda ebe a ga-echekwa ya",
+        "Kazakh": "Сақтау қалтасын таңдаңыз",
+        "Khmer": "ជ្រើសរើស|ថត|គោលដៅ",
         "Malayalam": "ലക്ഷ്യസ്ഥാന ഫോൾഡർ തിരഞ്ഞെടുക്കുക"
     },
 
@@ -5148,6 +5600,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઉન્નત",
         "Punjabi": "ਉੱਨਤ",
         "Kannada": "ಸುಧಾರಿತ",
+        "Azerbaijani": "Qabaqcıl",
+        "Haitian Creole": "Avanse",
+        "Igbo": "Ọkaibe",
+        "Kazakh": "Кеңейтілген",
+        "Khmer": "កម្រិតខ្ពស់",
         "Malayalam": "വിപുലമായത്"
     },
     "lbl_qualidade_audio": {
@@ -5208,6 +5665,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ઑડિયો ગુણવત્તા:",
         "Punjabi": "ਆਡੀਓ ਗੁਣਵੱਤਾ:",
         "Kannada": "ಆಡಿಯೊ ಗುಣಮಟ್ಟ:",
+        "Azerbaijani": "Audio keyfiyyəti:",
+        "Haitian Creole": "Kalite odyo:",
+        "Igbo": "Kwọliti ọdịyo:",
+        "Kazakh": "Аудио сапасы:",
+        "Khmer": "គុណភាព|សំឡេង:",
         "Malayalam": "ഓഡിയോ നിലവാരം:"
     },
     "lbl_qualidade_video": {
@@ -5268,6 +5730,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "વિડિયો ગુણવત્તા:",
         "Punjabi": "ਵੀਡੀਓ ਗੁਣਵੱਤਾ:",
         "Kannada": "ವೀಡಿಯೊ ಗುಣಮಟ್ಟ:",
+        "Azerbaijani": "Video keyfiyyəti:",
+        "Haitian Creole": "Kalite videyo:",
+        "Igbo": "Kwọliti vidiyo:",
+        "Kazakh": "Видео сапасы:",
+        "Khmer": "គុណភាព|វីដេអូ:",
         "Malayalam": "വീഡിയോ നിലവാരം:"
     },
     "qualidade_livre": {
@@ -5328,6 +5795,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "દર વખતે પસંદ કરો",
         "Punjabi": "ਹਰ ਵਾਰ ਚੁਣੋ",
         "Kannada": "ಪ್ರತಿ ಬಾರಿ ಆಯ್ಕೆಮಾಡಿ",
+        "Azerbaijani": "Hər dəfə seç",
+        "Haitian Creole": "Chwazi chak fwa",
+        "Igbo": "Jụọ mgbe niile",
+        "Kazakh": "Әр жолы таңдау",
+        "Khmer": "ជ្រើសរើស|រាល់|លើក",
         "Malayalam": "എപ്പോഴും ചോദിക്കുക"
     },
     "qualidade_melhor": {
@@ -5388,6 +5860,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "શ્રેષ્ઠ",
         "Punjabi": "ਸਭ ਤੋਂ ਵਧੀਆ",
         "Kannada": "ಅತ್ಯುತ್ತಮ",
+        "Azerbaijani": "Ən yaxşı",
+        "Haitian Creole": "Pi bon kalite",
+        "Igbo": "Kacha mma",
+        "Kazakh": "Ең жақсы",
+        "Khmer": "ល្អបំផុត",
         "Malayalam": "മികച്ചത്"
     },
     "lbl_baixar_playlist": {
@@ -5448,6 +5925,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "પ્લેલિસ્ટ ડાઉનલોડ કરો",
         "Punjabi": "ਪਲੇਲਿਸਟਾਂ ਡਾਊਨਲੋਡ ਕਰੋ",
         "Kannada": "ಪ್ಲೇಲಿಸ್ಟ್‌ಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
+        "Azerbaijani": "Pleylistləri endir",
+        "Haitian Creole": "Telechaje playlist yo",
+        "Igbo": "Budata playlist",
+        "Kazakh": "Ойнату тізімдерін жүктеп алу",
+        "Khmer": "ទាញយក|កម្រងវីដេអូ",
         "Malayalam": "പ്ലേലിസ്റ്റുകൾ ഡൗൺലോഡ് ചെയ്യുക"
     },
     "btn_pasta_padrao": {
@@ -5508,6 +5990,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડિફૉલ્ટ ફોલ્ડર પસંદ કરો",
         "Punjabi": "ਡਿਫ਼ੌਲਟ ਫ਼ੋਲਡਰ ਚੁਣੋ",
         "Kannada": "ಡೀಫಾಲ್ಟ್ ಫೋಲ್ಡರ್ ಆಯ್ಕೆಮಾಡಿ",
+        "Azerbaijani": "Standart qovluğu seç",
+        "Haitian Creole": "Chwazi dosye pa defo a",
+        "Igbo": "Họrọ folda ndabara",
+        "Kazakh": "Әдепкі қалтаны таңдау",
+        "Khmer": "ជ្រើសរើស|ថត|លំនាំដើម",
         "Malayalam": "ഡിഫോൾട്ട് ഫോൾഡർ തിരഞ്ഞെടുക്കുക"
     },
     "txt_sem_pasta": {
@@ -5568,6 +6055,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "કોઈ ફોલ્ડર સેટ નથી",
         "Punjabi": "ਕੋਈ ਫ਼ੋਲਡਰ ਸੈੱਟ ਨਹੀਂ",
         "Kannada": "ಯಾವುದೇ ಫೋಲ್ಡರ್ ಹೊಂದಿಸಿಲ್ಲ",
+        "Azerbaijani": "Qovluq təyin edilməyib",
+        "Haitian Creole": "Pa gen dosye ki chwazi",
+        "Igbo": "A họrọbeghị folda",
+        "Kazakh": "Қалта таңдалмаған",
+        "Khmer": "មិន|ទាន់|កំណត់|ថត",
         "Malayalam": "ഫോൾഡർ ഒന്നും സജ്ജമാക്കിയിട്ടില്ല"
     },
     "msg_limpar_pasta_titulo": {
@@ -5628,6 +6120,11 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડિફૉલ્ટ ફોલ્ડર દૂર કરો",
         "Punjabi": "ਡਿਫ਼ੌਲਟ ਫ਼ੋਲਡਰ ਹਟਾਓ",
         "Kannada": "ಡೀಫಾಲ್ಟ್ ಫೋಲ್ಡರ್ ತೆಗೆದುಹಾಕಿ",
+        "Azerbaijani": "Standart qovluğu ləğv et",
+        "Haitian Creole": "Retire dosye pa defo a",
+        "Igbo": "Wepụ folda ndabara",
+        "Kazakh": "Әдепкі қалтаны алып тастау",
+        "Khmer": "ឈប់|ប្រើ|ថត|លំនាំដើម",
         "Malayalam": "ഡിഫോൾട്ട് ഫോൾഡർ നീക്കം ചെയ്യുക"
     },
     "msg_limpar_pasta_texto": {
@@ -5688,9 +6185,19 @@ DICIONARIO_IDIOMAS = {
         "Gujarati": "ડિફૉલ્ટ ફોલ્ડર દૂર કરવું છે? આગામી ડાઉનલોડ વખતે ફરીથી પૂછવામાં આવશે કે ક્યાં સાચવવું.",
         "Punjabi": "ਕੀ ਡਿਫ਼ੌਲਟ ਫ਼ੋਲਡਰ ਹਟਾਉਣਾ ਹੈ? ਅਗਲੇ ਡਾਊਨਲੋਡਾਂ ਵੇਲੇ ਦੁਬਾਰਾ ਪੁੱਛਿਆ ਜਾਵੇਗਾ ਕਿ ਕਿੱਥੇ ਸੰਭਾਲਣਾ ਹੈ।",
         "Kannada": "ಡೀಫಾಲ್ಟ್ ಫೋಲ್ಡರ್ ತೆಗೆದುಹಾಕಬೇಕೆ? ಮುಂದಿನ ಡೌನ್‌ಲೋಡ್‌ಗಳಿಗೆ ಎಲ್ಲಿ ಉಳಿಸಬೇಕು ಎಂದು ಮತ್ತೆ ಕೇಳಲಾಗುತ್ತದೆ.",
+        "Azerbaijani": "Standart qovluq ləğv edilsin? Növbəti endirmələrdə saxlama yeri yenidən soruşulacaq.",
+        "Haitian Creole": "Èske ou vle retire dosye pa defo a? Aplikasyon an ap mande ou ankò ki kote pou anrejistre pwochen telechajman yo.",
+        "Igbo": "Ị chọrọ iwepụ folda ndabara? Nbudata ndị na-esote ga-ajụ ọzọ ebe a ga-echekwa ha.",
+        "Kazakh": "Әдепкі қалта алып тасталсын ба? Келесі жүктеп алуларда сақтау орны қайтадан сұралады.",
+        "Khmer": "តើ|អ្នក|ចង់|ឈប់|ប្រើ|ថត|លំនាំដើម|ទេ? ការទាញយក|លើក|ក្រោយ|នឹង|សួរ|រក|កន្លែង|រក្សាទុក|ម្ដង|ទៀត។",
         "Malayalam": "ഡിഫോൾട്ട് ഫോൾഡർ നീക്കം ചെയ്യണോ? അടുത്ത ഡൗൺലോഡുകൾക്ക് എവിടെ സംരക്ഷിക്കണമെന്ന് വീണ്ടും ചോദിക്കും."
     }
 }
+
+# O khmer é escrito sem espaços entre as palavras, e o Qt não sabe onde pode quebrar a linha (o texto sairia da janela)
+# Por isso, os textos em khmer têm um "|" entre as palavras, trocado aqui por um espaço invisível que permite a quebra
+for textos in DICIONARIO_IDIOMAS.values():
+    textos["Khmer"] = textos["Khmer"].replace("|", "\u200b")
 
 # Função auxiliar com fallback para Inglês caso alguma chave de idioma não exista
 def traduzir(chave):

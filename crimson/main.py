@@ -8,6 +8,8 @@ import sys
 import shiboken6  # Parte do PySide6 que controla os objetos do Qt na memória
 from PySide6.QtWidgets import QApplication
 
+from crimson.estado import estado
+from crimson.idiomas import idioma_tem_fonte
 from crimson.janela import JanelaCrimson
 from crimson.temas import EstiloCrimson
 
@@ -35,6 +37,10 @@ def main():
     # (sem ele, o Qt usa o estilo do sistema, como Breeze no KDE, Windows 11 no Windows, etc.)
     # O 'EstiloCrimson' é o próprio Fusion, só recolorindo os ícones dos botões dos pop-ups conforme o tema
     app.setStyle(EstiloCrimson("Fusion"))
+
+    # Se o idioma salvo não puder ser exibido neste computador (faltam as letras dele), o app abre em inglês
+    if not idioma_tem_fonte(estado.idioma_atual):
+        estado.idioma_atual = "English"
 
     janela = JanelaCrimson()
     janela.show()

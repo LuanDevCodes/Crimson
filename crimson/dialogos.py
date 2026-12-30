@@ -17,7 +17,7 @@ from crimson import TITULO_JANELA
 from crimson.config import registrar_erro, salvar_configuracoes
 from crimson.estado import estado
 from crimson.temas import TEMAS, VIDRO_TEMAS, estilo_lista_dropdown, estilo_desativado, icone_github
-from crimson.idiomas import IDIOMAS_ORDEM_MENU, NOMES_NATIVOS, DICIONARIO_IDIOMAS
+from crimson.idiomas import idiomas_do_menu, NOMES_NATIVOS, DICIONARIO_IDIOMAS
 from crimson.icones import carregar_pixmap_icone, carregar_icone_tematico
 from crimson.motor import encerrar_processos_filhos, QUALIDADES_AUDIO, QUALIDADES_VIDEO
 from crimson.widgets import ComboBoxModerno, BotaoSwitchTema, pintar_fundo_cena
@@ -34,6 +34,13 @@ def caixa_mensagem(pai, icone, titulo, texto, botoes=QMessageBox.StandardButton.
     """
 
     caixa = QMessageBox(icone, titulo, texto, botoes, pai)
+
+    # Pop-ups com lista de links misturam dois alfabetos (ex: tailandês e latino), e o Qt calcula a altura com alguns
+    # pixels a menos, cortando o topo da primeira linha. A folga em cima e embaixo resolve
+    rotulo = caixa.findChild(QLabel, "qt_msgbox_label")
+    
+    if rotulo and "\n\n" in texto:
+        rotulo.setContentsMargins(0, 4, 0, 4)
 
     # Troca o texto dos botões 'Sim' e 'Não' pelo do idioma atual (o 'OK' é igual em todos os idiomas)
     botao_sim = caixa.button(QMessageBox.StandardButton.Yes)
@@ -67,7 +74,7 @@ def botao_vidro(numero, hover=False):
     
     if hover:
         return f"{vidro[f'bolha_{numero}_hover']} border: 1px solid {vidro['destaque']};"
-    return f"{vidro[f'bolha_{numero}']} color: #FFFFFF; border: 1px solid {vidro['borda_bolha']};"
+    return f"{vidro[f'bolha_{numero}']} color: {TEMAS[estado.tema_atual]['cor_fonte_botoes']}; border: 1px solid {vidro['borda_bolha']};"
 
 # --- Texto exibido para cada qualidade ---
 def texto_qualidade(valor, tipo):
@@ -450,8 +457,8 @@ class DialogoPlataformas(QDialog):
             estilo_btn = botao_vidro(1) + " border-radius: 10px; padding: 8px 16px; font-weight: bold;"
             estilo_btn_hover = botao_vidro(1, hover=True)
             
-            # No 'Time Moves Slow', o aviso cai sobre as casas iluminadas, então ganha um painel de vidro próprio para a leitura
-            if estado.tema_atual == "Time Moves Slow":
+            # Nestes temas, o aviso cai sobre a cidade ou os pinheiros da paisagem, então ganha um painel de vidro próprio para a leitura
+            if estado.tema_atual in ("Time Moves Slow", "Forever Morning", "Seamless"):
                 estilo_aviso = painel_vidro() + " padding: 6px 12px;"
         else:
             estilo_fundo = f"background-color: {cor['cor_fundo_janela']};"
@@ -592,7 +599,7 @@ class DialogoConfiguracoes(QDialog):
         # A primeira avisa que todas as linhas têm a mesma altura, e a segunda, que a largura não depende dos textos
         self.dropdown_idioma.view().setUniformItemSizes(True)
         self.dropdown_idioma.setSizeAdjustPolicy(ComboBoxModerno.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        for idioma in IDIOMAS_ORDEM_MENU:
+        for idioma in idiomas_do_menu():  # Sem os idiomas que este computador não consegue exibir
             self.dropdown_idioma.addItem(NOMES_NATIVOS[idioma], idioma)
         self.dropdown_idioma.setCurrentIndex(max(self.dropdown_idioma.findData(estado.idioma_atual), 0))
         self.dropdown_idioma.setFixedWidth(190)
@@ -1070,7 +1077,7 @@ class DialogoConfiguracoes(QDialog):
             # vidro discreto, a aba aberta fica mais clara e com a borda na cor de destaque, como um painel aceso
             estilo_tab = f"background: {vidro['aba']}; color: {cor['cor_texto_secundario']}; border: 1px solid {vidro['aba_borda']}; border-radius: 9px;"
             estilo_tab_hover = f"background: {vidro['aba_hover']}; color: {cor['cor_do_texto']}; border: 1px solid {vidro['borda_bolha']};"
-            estilo_tab_selected = vidro["bolha_2"] + f" color: #FFFFFF; border: 1px solid {vidro['destaque']}; border-radius: 9px;"
+            estilo_tab_selected = vidro["bolha_2"] + f" color: {cor['cor_fonte_botoes']}; border: 1px solid {vidro['destaque']}; border-radius: 9px;"
             estilo_combo = botao_vidro(1) + " border-radius: 9px; padding: 4px 30px 4px 14px;"
             estilo_combo_hover = botao_vidro(1, hover=True)
             estilo_btn_sec = botao_vidro(1) + " border-radius: 10px; padding: 8px 18px;"

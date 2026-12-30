@@ -142,25 +142,25 @@ TEMAS = {
     },
 
     "Star Hunter": {
-        "cor_fundo_janela":             "#0A0E24",  # azul-noite do espaço profundo
-        "cor_card":                     "#151C3D",  # vidro escuro (onde a transparência não é possível)
-        "cor_borda_card":               "#4A5C9E",  # contorno azulado do vidro
-        "cor_do_texto":                 "#EEF2FF",  # branco estelar levemente azulado
-        "cor_texto_secundario":         "#AAB6E6",  # azul-lavanda suave
-        "cor_botao_audio":              "#3A4F96",  # azul cósmico
-        "cor_botao_audio_hover":        "#4A62B2",  # hover áudio
-        "cor_botao_video":              "#4E4BA8",  # índigo nebular
-        "cor_botao_video_hover":        "#625FC4",  # hover vídeo
+        "cor_fundo_janela":             "#05131F",  # azul-noite do espaço profundo
+        "cor_card":                     "#0B2436",  # vidro escuro (onde a transparência não é possível)
+        "cor_borda_card":               "#2F6F98",  # contorno azulado do vidro
+        "cor_do_texto":                 "#EDF8FF",  # branco estelar levemente azulado
+        "cor_texto_secundario":         "#A9D2EA",  # azul-gelo suave
+        "cor_botao_audio":              "#1B5F8C",  # azul cósmico
+        "cor_botao_audio_hover":        "#2676AB",  # hover áudio
+        "cor_botao_video":              "#0E76A8",  # azul vivo das nuvens da foto
+        "cor_botao_video_hover":        "#188CC4",  # hover vídeo
         "cor_fonte_botoes":             "#FFFFFF",  # texto branco puro
-        "cor_barra_de_pesquisa":        "#0E1432",  # painel escuro da barra
-        "cor_texto_caixa_de_pesquisa":  "#EEF2FF",  # texto da barra
-        "cor_de_fundo_dropdown":        "#121836",  # fundo da lista aberta
-        "cor_do_hover_dropdown":        "#26306A",  # hover da lista
-        "cor_da_borda_botao_video":     "#8C8AF0",  # borda vídeo
-        "cor_da_borda_botao_audio":     "#7F9BF0",  # borda áudio
-        "cor_do_texto_magua":           "#7F89BD",  # marca d'água
-        "cor_progresso_fundo":          "#0E1432",  # trilho
-        "cor_progresso_barra":          "#7FB8FF"   # barra de progresso
+        "cor_barra_de_pesquisa":        "#071A28",  # painel escuro da barra
+        "cor_texto_caixa_de_pesquisa":  "#EDF8FF",  # texto da barra
+        "cor_de_fundo_dropdown":        "#0A2030",  # fundo da lista aberta
+        "cor_do_hover_dropdown":        "#15435F",  # hover da lista
+        "cor_da_borda_botao_video":     "#4CC4F5",  # borda vídeo
+        "cor_da_borda_botao_audio":     "#74B4DC",  # borda áudio
+        "cor_do_texto_magua":           "#7FA9C2",  # marca d'água
+        "cor_progresso_fundo":          "#071A28",  # trilho
+        "cor_progresso_barra":          "#4FC3FF"   # barra de progresso
     },
 
     "Komoki": {
@@ -180,7 +180,7 @@ TEMAS = {
         "cor_do_hover_dropdown":        "#2A5546",  # hover da lista
         "cor_da_borda_botao_video":     "#6FC2B4",  # borda vídeo
         "cor_da_borda_botao_audio":     "#8FCB86",  # borda áudio
-        "cor_do_texto_magua":           "#8FB28A",  # marca d'água
+        "cor_do_texto_magua":           "#BFD8B4",  # marca d'água
         "cor_progresso_fundo":          "#10261F",  # trilho
         "cor_progresso_barra":          "#9FD67A"   # barra de progresso
     },
@@ -205,42 +205,88 @@ TEMAS = {
         "cor_do_texto_magua":           "#B08A90",  # marca d'água
         "cor_progresso_fundo":          "#170D1C",  # trilho
         "cor_progresso_barra":          "#F0903F"   # barra de progresso
+    },
+
+    "Forever Morning": {
+        # Cores tiradas da própria arte, céu da manhã, creme das nuvens e verde do campo
+        "cor_fundo_janela":             "#DCEBF0",  # céu bem claro
+        "cor_card":                     "#EEECDB",  # creme das nuvens (onde a transparência não é possível)
+        "cor_borda_card":               "#7FA9BF",  # contorno azul do céu
+        "cor_do_texto":                 "#16303F",  # azul-petróleo escuro
+        "cor_texto_secundario":         "#2C4A5B",  # azul-petróleo suave
+        "cor_botao_audio":              "#EAD9AE",  # areia, a sombra das nuvens
+        "cor_botao_audio_hover":        "#F3E6C4",  # hover áudio
+        "cor_botao_video":              "#8DBB69",  # verde do campo
+        "cor_botao_video_hover":        "#A2CB80",  # hover vídeo
+        "cor_fonte_botoes":             "#16303F",  # texto escuro (os botões deste tema são claros)
+        "cor_barra_de_pesquisa":        "#F6F5EA",  # painel claro da barra
+        "cor_texto_caixa_de_pesquisa":  "#16303F",  # texto da barra
+        "cor_de_fundo_dropdown":        "#F4F2E4",  # fundo da lista aberta
+        "cor_do_hover_dropdown":        "#C9DFC0",  # hover da lista
+        "cor_da_borda_botao_video":     "#4F7A3C",  # borda vídeo
+        "cor_da_borda_botao_audio":     "#A98F56",  # borda áudio
+        "cor_do_texto_magua":           "#2C4A5B",  # marca d'água
+        "cor_progresso_fundo":          "#F6F5EA",  # trilho
+        "cor_progresso_barra":          "#7DAE5A"   # barra de progresso
+    },
+
+    "Seamless": {
+        # Cores tiradas da própria arte, os azuis das montanhas e dos pinheiros, do mais claro ao mais escuro
+        "cor_fundo_janela":             "#E6EDF2",  # céu de inverno
+        "cor_card":                     "#EEF3F6",  # gelo claro (onde a transparência não é possível)
+        "cor_borda_card":               "#92A9BD",  # contorno azul das montanhas
+        "cor_do_texto":                 "#1C2D3A",  # azul-noite dos pinheiros de perto
+        "cor_texto_secundario":         "#30475A",  # azul dos pinheiros
+        "cor_botao_audio":              "#D3DFE8",  # gelo
+        "cor_botao_audio_hover":        "#E2EBF1",  # hover áudio
+        "cor_botao_video":              "#9DB9CF",  # azul das montanhas
+        "cor_botao_video_hover":        "#B2CADC",  # hover vídeo
+        "cor_fonte_botoes":             "#1C2D3A",  # texto escuro (os botões deste tema são claros)
+        "cor_barra_de_pesquisa":        "#F5F8FA",  # painel claro da barra
+        "cor_texto_caixa_de_pesquisa":  "#1C2D3A",  # texto da barra
+        "cor_de_fundo_dropdown":        "#F2F6F9",  # fundo da lista aberta
+        "cor_do_hover_dropdown":        "#CBDAE6",  # hover da lista
+        "cor_da_borda_botao_video":     "#587791",  # borda vídeo
+        "cor_da_borda_botao_audio":     "#8AA2B6",  # borda áudio
+        "cor_do_texto_magua":           "#30475A",  # marca d'água
+        "cor_progresso_fundo":          "#F5F8FA",  # trilho
+        "cor_progresso_barra":          "#587791"   # barra de progresso
     }
 }
 
-# --- Temas de Vidro (Star Hunter, Komoki e Time Moves Slow) ---
+# --- Temas de Vidro (Star Hunter, Komoki, Time Moves Slow, Forever Morning e Seamless) ---
 # Nesses temas, cards, botões e painéis são de vidro translúcido, e a cena animada aparece por trás
 # Cada tema guarda aqui as cores do seu vidro, a janela principal e os diálogos montam os estilos a partir delas
 # ("bolha_1" = botões de áudio e secundários | "bolha_2" = botões de vídeo e principais)
 VIDRO_TEMAS = {
     "Star Hunter": {
-        # Vidro de escotilha de nave, azul-noite, bolhas azul e violeta, destaque em ciano
-        "painel":           "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(45, 60, 130, 0.30), stop:1 rgba(25, 35, 90, 0.40)); border: 1px solid rgba(165, 200, 255, 0.45);",
-        "botao_topo":       "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(60, 80, 160, 0.34), stop:1 rgba(40, 55, 130, 0.40)); border: 1px solid rgba(165, 200, 255, 0.50);",
-        "botao_topo_hover": "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(80, 105, 190, 0.44), stop:1 rgba(55, 75, 160, 0.50));",
-        "campo":            "rgba(8, 12, 34, 0.55)",
-        "campo_borda":      "rgba(150, 190, 255, 0.45)",
+        # Vidro de escotilha de nave, com um reflexo de luz no alto, bolhas em azul-aço e azul vivo, destaque em ciano
+        "painel":           "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(150, 215, 250, 0.24), stop:0.10 rgba(50, 115, 160, 0.26), stop:0.55 rgba(14, 52, 80, 0.36), stop:1 rgba(20, 78, 116, 0.40)); border: 1px solid rgba(150, 215, 250, 0.48);",
+        "botao_topo":       "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(150, 215, 250, 0.36), stop:0.48 rgba(40, 105, 150, 0.38), stop:0.52 rgba(16, 66, 102, 0.42), stop:1 rgba(26, 92, 136, 0.46)); border: 1px solid rgba(150, 215, 250, 0.52);",
+        "botao_topo_hover": "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(175, 228, 255, 0.48), stop:0.48 rgba(60, 135, 185, 0.48), stop:0.52 rgba(28, 92, 138, 0.52), stop:1 rgba(40, 120, 172, 0.56));",
+        "campo":            "rgba(3, 14, 24, 0.58)",
+        "campo_borda":      "rgba(130, 205, 245, 0.45)",
         "destaque":         "rgba(130, 225, 255, 0.95)",
-        "selecao":          "#5B7BE0",
-        "bolha_1":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(200, 220, 255, 0.34), stop:0.48 rgba(110, 145, 240, 0.24), stop:0.52 rgba(75, 105, 215, 0.22), stop:1 rgba(90, 125, 235, 0.32));",
-        "bolha_1_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(215, 232, 255, 0.46), stop:0.48 rgba(125, 160, 250, 0.36), stop:0.52 rgba(90, 120, 230, 0.34), stop:1 rgba(105, 140, 245, 0.44));",
-        "bolha_2":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(220, 205, 255, 0.34), stop:0.48 rgba(145, 115, 240, 0.24), stop:0.52 rgba(115, 85, 215, 0.22), stop:1 rgba(130, 100, 235, 0.32));",
-        "bolha_2_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(232, 220, 255, 0.46), stop:0.48 rgba(160, 130, 250, 0.36), stop:0.52 rgba(130, 100, 230, 0.34), stop:1 rgba(145, 115, 245, 0.44));",
-        "borda_bolha":      "rgba(180, 208, 255, 0.55)",
-        "aba":              "rgba(40, 55, 120, 0.35)",
-        "aba_hover":        "rgba(70, 95, 180, 0.42)",
-        "aba_borda":        "rgba(165, 200, 255, 0.38)",
-        "plasma":           ("#6FD3FF", "#7B8CFF", "#B07BFF"),     # barra de progresso, switch e rolagem
-        "plasma_claro":     ("#B5E9FF", "#8DA0FF", "#A68AF5"),     # rolagem com o mouse por cima
-        "trilho":           ((10, 16, 42, 190), (32, 44, 100, 160), (160, 195, 255, 150)),  # topo, base e borda (RGBA)
-        "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(30, 40, 90, 0.97), stop:1 rgba(14, 20, 48, 0.97)); border: 1.5px solid rgba(150, 190, 255, 0.55);",
-        "menu_hover":       "rgba(110, 150, 255, 0.32)",
-        "desativado":       ("#2E5A6EB4", "#73C8D4F5", "#38A5C8FF")  # "vidro apagado": fundo, texto e borda (#AARRGGBB)
+        "selecao":          "#1F7FB5",
+        "bolha_1":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(180, 222, 248, 0.36), stop:0.48 rgba(60, 135, 190, 0.32), stop:0.52 rgba(28, 92, 145, 0.36), stop:1 rgba(50, 130, 190, 0.44));",
+        "bolha_1_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(200, 232, 252, 0.48), stop:0.48 rgba(80, 155, 210, 0.44), stop:0.52 rgba(45, 112, 168, 0.48), stop:1 rgba(70, 150, 210, 0.56));",
+        "bolha_2":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(170, 230, 255, 0.40), stop:0.48 rgba(20, 150, 225, 0.38), stop:0.52 rgba(0, 115, 190, 0.40), stop:1 rgba(10, 150, 230, 0.50));",
+        "bolha_2_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(195, 240, 255, 0.52), stop:0.48 rgba(40, 165, 235, 0.50), stop:0.52 rgba(10, 130, 205, 0.52), stop:1 rgba(30, 165, 240, 0.60));",
+        "borda_bolha":      "rgba(165, 220, 250, 0.55)",
+        "aba":              "rgba(20, 70, 105, 0.38)",
+        "aba_hover":        "rgba(40, 110, 158, 0.46)",
+        "aba_borda":        "rgba(150, 215, 250, 0.38)",
+        "plasma":           ("#B4ECFF", "#4FC3FF", "#1583D6"),     # barra de progresso, switch e rolagem
+        "plasma_claro":     ("#D6F5FF", "#80D5FF", "#3A9DE6"),     # rolagem com o mouse por cima
+        "trilho":           ((3, 14, 24, 190), (18, 56, 84, 160), (140, 208, 245, 150)),  # topo, base e borda (RGBA)
+        "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(18, 54, 80, 0.97), stop:1 rgba(7, 26, 40, 0.97)); border: 1.5px solid rgba(140, 208, 245, 0.55);",
+        "menu_hover":       "rgba(70, 170, 230, 0.34)",
+        "desativado":       ("#2E46789B", "#73C3DEF0", "#3896D2F5")  # "vidro apagado": fundo, texto e borda (#AARRGGBB)
     },
 
     "Komoki": {
         # Vidro de folhagem, verde translúcido, bolhas de musgo e de água, destaque dourado como a luz do sol
-        "painel":           "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(24, 52, 38, 0.48), stop:1 rgba(12, 32, 26, 0.56)); border: 1px solid rgba(190, 230, 180, 0.42);",
+        "painel":           "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(24, 52, 38, 0.60), stop:1 rgba(12, 32, 26, 0.68)); border: 1px solid rgba(190, 230, 180, 0.42);",
         "botao_topo":       "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(45, 85, 62, 0.40), stop:1 rgba(28, 58, 44, 0.48)); border: 1px solid rgba(190, 230, 180, 0.50);",
         "botao_topo_hover": "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(65, 110, 80, 0.50), stop:1 rgba(40, 78, 58, 0.56));",
         "campo":            "rgba(8, 24, 18, 0.55)",
@@ -260,7 +306,8 @@ VIDRO_TEMAS = {
         "trilho":           ((8, 26, 20, 190), (28, 62, 46, 160), (185, 225, 175, 150)),
         "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(32, 64, 48, 0.97), stop:1 rgba(16, 38, 30, 0.97)); border: 1.5px solid rgba(185, 225, 175, 0.55);",
         "menu_hover":       "rgba(150, 210, 130, 0.30)",
-        "desativado":       ("#2E6E8C6E", "#73D7E8CD", "#38B4DCAA")
+        "desativado":       ("#2E6E8C6E", "#73D7E8CD", "#38B4DCAA"),
+        "veu_dialogo":      115   # Véu mais escuro nos diálogos, as folhas claras da foto atrapalhavam a leitura
     },
 
     "Time Moves Slow": {
@@ -286,7 +333,61 @@ VIDRO_TEMAS = {
         "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(60, 26, 50, 0.97), stop:1 rgba(30, 12, 30, 0.97)); border: 1.5px solid rgba(255, 190, 150, 0.55);",
         "menu_hover":       "rgba(255, 170, 120, 0.28)",
         "desativado":       ("#2E966E6E", "#73F0D7CD", "#38FFBE96"),
-        "veu_dialogo":      120   # Véu mais escuro nos diálogos, as casas iluminadas atrapalhavam a leitura (os outros temas usam 60)
+        "veu_dialogo":      120   # Véu mais escuro nos diálogos, as casas iluminadas atrapalhavam a leitura (o padrão é 60)
+    },
+
+    "Forever Morning": {
+        # Vidro claro de manhã, bolhas cor de areia (as nuvens) e verdes (o campo), destaque branco como os cometas
+        "painel":           "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 250, 0.66), stop:1 rgba(238, 240, 228, 0.56)); border: 1px solid rgba(255, 255, 255, 0.85);",
+        "botao_topo":       "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 250, 0.82), stop:1 rgba(238, 236, 219, 0.72)); border: 1px solid rgba(255, 255, 255, 0.90);",
+        "botao_topo_hover": "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.95), stop:1 rgba(246, 244, 230, 0.90));",
+        "campo":            "rgba(252, 252, 246, 0.80)",
+        "campo_borda":      "rgba(255, 255, 255, 0.90)",
+        "destaque":         "rgba(44, 92, 118, 0.95)",
+        "selecao":          "#A9D08A",
+        "bolha_1":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 250, 232, 0.96), stop:0.48 rgba(243, 229, 192, 0.94), stop:0.52 rgba(234, 217, 174, 0.94), stop:1 rgba(240, 226, 188, 0.96));",
+        "bolha_1_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 253, 243, 0.98), stop:0.48 rgba(249, 239, 212, 0.97), stop:0.52 rgba(243, 230, 196, 0.97), stop:1 rgba(248, 237, 208, 0.98));",
+        "bolha_2":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(206, 230, 180, 0.96), stop:0.48 rgba(162, 203, 128, 0.94), stop:0.52 rgba(141, 187, 105, 0.94), stop:1 rgba(155, 199, 120, 0.96));",
+        "bolha_2_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(222, 240, 202, 0.98), stop:0.48 rgba(180, 216, 149, 0.97), stop:0.52 rgba(162, 203, 128, 0.97), stop:1 rgba(174, 212, 142, 0.98));",
+        "borda_bolha":      "rgba(70, 96, 84, 0.60)",
+        "aba":              "rgba(255, 255, 250, 0.66)",
+        "aba_hover":        "rgba(255, 255, 255, 0.88)",
+        "aba_borda":        "rgba(255, 255, 255, 0.85)",
+        "plasma":           ("#F3DDA0", "#B9D28A", "#7DAE5A"),     # da nuvem ao campo
+        "plasma_claro":     ("#F9EABF", "#CFE3A8", "#95C274"),
+        "trilho":           ((226, 232, 226, 225), (250, 250, 244, 225), (74, 112, 130, 190)),
+        "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(250, 249, 240, 0.98), stop:1 rgba(236, 238, 226, 0.98)); border: 1.5px solid rgba(127, 169, 191, 0.90);",
+        "menu_hover":       "rgba(141, 187, 105, 0.55)",
+        "desativado":       ("#66E6E6DC", "#A6354F5C", "#6E6E8C96"),
+        "cor_veu":          (240, 246, 244),   # Tema claro: o véu dos diálogos também é claro
+        "veu_dialogo":      120
+    },
+
+    "Seamless": {
+        # Vidro gelado, quase branco, com borda azul suave, bolhas em dois tons de azul e destaque azul-escuro
+        "painel":           "background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(255, 255, 255, 0.72), stop:0.45 rgba(240, 246, 250, 0.52), stop:1 rgba(250, 252, 254, 0.64)); border: 1px solid rgba(132, 160, 184, 0.60);",
+        "botao_topo":       "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.88), stop:1 rgba(232, 240, 246, 0.74)); border: 1px solid rgba(255, 255, 255, 0.95);",
+        "botao_topo_hover": "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.98), stop:1 rgba(244, 249, 252, 0.92));",
+        "campo":            "rgba(252, 254, 255, 0.78)",
+        "campo_borda":      "rgba(255, 255, 255, 0.95)",
+        "destaque":         "rgba(62, 98, 128, 0.95)",
+        "selecao":          "#A9C3D8",
+        "bolha_1":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 0.97), stop:0.48 rgba(226, 235, 242, 0.95), stop:0.52 rgba(208, 221, 231, 0.95), stop:1 rgba(222, 232, 240, 0.97));",
+        "bolha_1_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 255, 255, 1.0), stop:0.48 rgba(239, 245, 249, 0.98), stop:0.52 rgba(226, 235, 242, 0.98), stop:1 rgba(236, 243, 248, 0.99));",
+        "bolha_2":          "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(214, 229, 241, 0.97), stop:0.48 rgba(172, 198, 218, 0.95), stop:0.52 rgba(150, 181, 205, 0.95), stop:1 rgba(166, 194, 215, 0.97));",
+        "bolha_2_hover":    "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(229, 240, 248, 0.98), stop:0.48 rgba(192, 213, 230, 0.97), stop:0.52 rgba(172, 198, 218, 0.97), stop:1 rgba(186, 209, 227, 0.98));",
+        "borda_bolha":      "rgba(74, 102, 126, 0.60)",
+        "aba":              "rgba(255, 255, 255, 0.64)",
+        "aba_hover":        "rgba(255, 255, 255, 0.90)",
+        "aba_borda":        "rgba(255, 255, 255, 0.95)",
+        "plasma":           ("#D3E2ED", "#92A9BD", "#587791"),     # da montanha ao pinheiro
+        "plasma_claro":     ("#E3EDF4", "#ABC0D1", "#7391AA"),
+        "trilho":           ((222, 231, 238, 230), (248, 251, 253, 230), (88, 119, 145, 200)),
+        "menu":             "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(250, 252, 254, 0.98), stop:1 rgba(230, 238, 244, 0.98)); border: 1.5px solid rgba(146, 169, 189, 0.90);",
+        "menu_hover":       "rgba(150, 181, 205, 0.60)",
+        "desativado":       ("#66E2E9EE", "#A6384D5E", "#6E708BA0"),
+        "cor_veu":          (238, 243, 247),
+        "veu_dialogo":      135
     }
 }
 

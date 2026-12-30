@@ -2,8 +2,9 @@
 # Copyright (C) 2026 LuanDevCodes
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import random       # Usado para gerar posições e tamanhos aleatórios das bolhas Frutiger Aero
-import math         # Usado para a oscilação senoidal das bolhas
+import random       # Usado para gerar posições e tamanhos aleatórios nas cenas animadas
+import math         # Usado nas oscilações suaves (seno) das cenas animadas
+import os           # Monta o caminho das fotos usadas nas cenas
 
 from PySide6.QtWidgets import QWidget, QComboBox, QProgressBar, QPushButton, QStyledItemDelegate
 from PySide6.QtCore import Qt, QPointF, QTimer, QRectF
@@ -13,6 +14,7 @@ from PySide6.QtGui import (
 )
 
 from crimson.estado import estado
+from crimson.icones import caminho_icons
 from crimson.temas import TEMAS, VIDRO_TEMAS, cores_desativado
 
 class ComboBoxModerno(QComboBox):
@@ -351,6 +353,67 @@ def colar_imagem(painter, x, y, imagem, escala_tela):
     painter.drawPixmap(round(x * escala_tela), round(y * escala_tela), imagem)
     painter.restore()
 
+FOTOS_ABERTAS = {}   # Fotos já lidas do disco, para cada janela nova não precisar abrir o arquivo de novo
+
+def cobrir_com_foto(arquivo, largura, altura, escala_tela):
+
+    """
+    Ajusta uma foto da pasta 'Icons' para cobrir a área inteira sem distorcer (o que sobra é cortado, mantendo o centro)
+    Devolve (imagem, x, y, escala): com eles, dá para achar um ponto da foto na tela (ex: a estrela que vai piscar)
+    -> ponto na tela = x + ponto na foto * escala
+    """
+
+    imagem = QImage(math.ceil(largura * escala_tela), math.ceil(altura * escala_tela), QImage.Format.Format_ARGB32_Premultiplied)
+    imagem.fill(Qt.GlobalColor.transparent)
+    
+    if arquivo not in FOTOS_ABERTAS:
+        FOTOS_ABERTAS[arquivo] = QImage(os.path.join(caminho_icons, arquivo))
+    foto = FOTOS_ABERTAS[arquivo]
+    
+    if foto.isNull():
+        return imagem, 0, 0, 1    # Se o arquivo faltar, a cena mostra só o degradê de fundo
+
+    escala = max(largura / foto.width(), altura / foto.height())
+    
+    x, y = (largura - foto.width() * escala) / 2, (altura - foto.height() * escala) / 2
+    
+    pronta = foto.scaled(
+        math.ceil(foto.width() * escala * escala_tela), math.ceil(foto.height() * escala * escala_tela),
+        Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+
+    p = QPainter(imagem)
+    p.drawImage(round(x * escala_tela), round(y * escala_tela), pronta)
+    p.end()
+    
+    return imagem, x, y, escala
+
+def pixelizar_foto(arquivo, w, h):
+
+    """
+    Transforma uma foto em pixel art para uma janela de tamanho (w, h): encolhe bem e usa só as 48 cores do arquivo
+    Devolve (imagem pequena, tamanho de cada pixel na tela, x, y, escala), com a mesma conta do 'cobrir_com_foto'
+    """
+
+    tamanho_pixel = max(3, round(w / 320))
+    lw, lh = math.ceil(w / tamanho_pixel), math.ceil(h / tamanho_pixel)
+    foto, x, y, escala = cobrir_com_foto(arquivo, lw, lh, 1)
+
+    # Encolher mistura as cores vizinhas e cria tons novos, então retorno para as 48 cores da imagem original
+    # (poucas cores é o que dá o aspecto de pixel art)
+    paleta = FOTOS_ABERTAS[arquivo].colorTable()
+    if paleta:
+        foto = foto.convertToFormat(QImage.Format.Format_Indexed8, paleta, Qt.ImageConversionFlag.AvoidDither)
+
+    # A cor do tema por baixo só aparece se o arquivo da foto faltar
+    imagem = QImage(lw, lh, QImage.Format.Format_RGB32)
+    imagem.fill(QColor(TEMAS[estado.tema_atual]["cor_fundo_janela"]))
+    p = QPainter(imagem)
+    p.drawImage(0, 0, foto)
+    p.end()
+
+    return imagem, tamanho_pixel, x, y, escala
+
 # --------------------------------------------------------------------------------------------------------------------
 # --- Cena do Tema Star Hunter (espaço profundo) ---
 # --------------------------------------------------------------------------------------------------------------------
@@ -359,10 +422,17 @@ class CenaStarHunter:
 
     """
     Céu do tema Star Hunter, usado no fundo da janela principal (animado) e no fundo das outras janelas (parado)
-    -> Nebulosas e galáxia: desenhadas uma única vez numa imagem guardada (a parte pesada), que só "respira" e flutua
-    -> Estrelas em 3 camadas de profundidade: cintilam, e as mais próximas andam mais rápido (efeito de paralaxe)
+    -> Fundo: foto do telescópio James Webb, sempre parada, guardada já no tamanho da janela
+    -> As estrelas mais fortes da foto brilham sem sair do lugar, e outras, em 2 camadas de profundidade,
+       passam devagar na frente dela (as mais próximas andam mais rápido, efeito de paralaxe)
     -> De tempos em tempos, uma estrela cadente cruza o céu
     """
+
+    # Estrelas mais fortes da foto: (x, y, tamanho do brilho), em pixels da imagem original
+    ESTRELAS_DA_FOTO = (
+        (324, 767, 130), (1125, 498, 85), (1964, 910, 90), (1241, 180, 65), (1892, 730, 50), (1532, 741, 50),
+        (1231, 1163, 50), (57, 1028, 55), (145, 333, 50), (434, 358, 50), (1769, 545, 50), (1332, 419, 50)
+    )
 
     def __init__(self):
         sorteio = random.Random(7)  # o céu é sempre o mesmo, só a animação muda
@@ -370,8 +440,9 @@ class CenaStarHunter:
         self.estrelas = []
         cores = [QColor(255, 255, 255), QColor(200, 220, 255), QColor(255, 236, 200), QColor(190, 255, 240)]
 
-        # Camada 0 = distante (pequena, fraca, quase parada) | camada 2 = próxima (maior, brilhante, anda mais)
-        for camada, quantidade in ((0, 110), (1, 45), (2, 14)):
+        # Camada 1 = distante (menor, anda pouco) | camada 2 = próxima (maior, brilhante, anda mais)
+        # A camada 0 é a própria foto, que já tem milhares de estrelas
+        for camada, quantidade in ((1, 40), (2, 12)):
             for _ in range(quantidade):
                 self.estrelas.append({
                     "x": sorteio.random(),
@@ -390,82 +461,20 @@ class CenaStarHunter:
 
     def _desenhar_cache(self, w, h, escala_tela):
 
-        # Nebulosas, poeira escura e galáxia, desenhadas só quando a janela muda de tamanho (ou de escala)
-        # A imagem é 5% maior que a janela em cada lado, para o leve deslocamento das nebulosas não mostrar bordas
-        margem = 0.05
-        lw, lh = int(w * (1 + 2 * margem)), int(h * (1 + 2 * margem))
-        imagem = QImage(math.ceil(lw * escala_tela), math.ceil(lh * escala_tela), QImage.Format.Format_ARGB32_Premultiplied)
-        imagem.fill(Qt.GlobalColor.transparent)
-        p = QPainter(imagem)
-        p.scale(escala_tela, escala_tela)  # Desenha já no tamanho real da tela, para a imagem não ser ampliada a cada quadro
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        sorteio = random.Random(11)
-        escala = max(lw, lh)
-
-        # O modo "Plus" soma as luzes: nuvens que se sobrepõem ficam mais brilhantes, como gás iluminado
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
-        nebulosas = [  # (centro x, centro y, espalhamento, cor, quantidade de nuvens, transparência)
-            (0.26, 0.66, 0.22, QColor(255, 128, 48), 16, 34),   # laranja (inferior esquerda)
-            (0.33, 0.58, 0.10, QColor(255, 196, 110), 8, 30),   # miolo amarelado da nebulosa laranja
-            (0.70, 0.26, 0.20, QColor(70, 220, 175), 14, 30),   # verde-água (superior direita)
-            (0.56, 0.42, 0.26, QColor(110, 70, 200), 14, 26),   # violeta (ligando as duas)
-            (0.86, 0.80, 0.18, QColor(60, 110, 230), 10, 24)    # azul profundo (canto inferior)
-        ]
-        for cx, cy, espalhamento, cor, nuvens, alfa in nebulosas:
-            for _ in range(nuvens):
-                x = (cx + sorteio.gauss(0, espalhamento * 0.55)) * lw
-                y = (cy + sorteio.gauss(0, espalhamento * 0.45)) * lh
-                r = sorteio.uniform(0.06, 0.16) * escala
-                grad = QRadialGradient(x, y, r)
-                cor_centro = QColor(cor)
-                cor_centro.setAlpha(alfa)
-                cor_meio = QColor(cor)
-                cor_meio.setAlpha(int(alfa * 0.35))
-                cor_borda = QColor(cor)
-                cor_borda.setAlpha(0)
-                grad.setColorAt(0.0, cor_centro)
-                grad.setColorAt(0.5, cor_meio)
-                grad.setColorAt(1.0, cor_borda)
-                p.setBrush(QBrush(grad))
-                p.drawEllipse(QPointF(x, y), r, r)
-
-        # Poeira escura por cima: dá textura e "recortes" nas nebulosas
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
-        for _ in range(18):
-            x, y = sorteio.uniform(0.1, 0.9) * lw, sorteio.uniform(0.15, 0.9) * lh
-            r = sorteio.uniform(0.04, 0.10) * escala
-            grad = QRadialGradient(x, y, r)
-            grad.setColorAt(0.0, QColor(6, 8, 22, 70))
-            grad.setColorAt(1.0, QColor(6, 8, 22, 0))
-            p.setBrush(QBrush(grad))
-            p.drawEllipse(QPointF(x, y), r, r)
-
-        # Galáxia espiral distante: um brilho oval inclinado, com o miolo quente e as bordas azuladas
-        p.save()
-        p.translate(0.82 * lw, 0.70 * lh)
-        p.rotate(-16)
-        largura_galaxia, altura_galaxia = 0.13 * escala, 0.035 * escala
-        grad = QRadialGradient(0, 0, largura_galaxia)
-        grad.setColorAt(0.0, QColor(255, 240, 235, 170))
-        grad.setColorAt(0.12, QColor(255, 190, 200, 110))
-        grad.setColorAt(0.45, QColor(120, 150, 255, 45))
-        grad.setColorAt(1.0, QColor(80, 110, 230, 0))
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
-        p.scale(1.0, altura_galaxia / largura_galaxia)  # "Achata" o círculo, transformando-o num oval
-        p.setBrush(QBrush(grad))
-        p.drawEllipse(QPointF(0, 0), largura_galaxia, largura_galaxia)
-        p.restore()
+        # Foto do espaço, ajustada só quando a janela muda de tamanho (ou de escala)
+        foto, self.foto_x, self.foto_y, self.foto_escala = cobrir_com_foto("star_hunter.jpg", w, h, escala_tela)
+        self.cache = QPixmap(foto.size())
+        self.cache.fill(QColor("#04121D"))    # Azul-noite, só aparece se o arquivo da foto faltar
+        p = QPainter(self.cache)
+        p.drawImage(0, 0, foto)
         p.end()
-
-        self.cache = QPixmap.fromImage(imagem)
         self.cache_tamanho = (w, h, escala_tela)
 
     def avancar(self):
 
         # Um passo da animação (chamado ~25 vezes por segundo)
         self.tempo += 1
-        deriva = (0.000025, 0.00006, 0.00014)  # Velocidade de cada camada (paralaxe)
+        deriva = (0, 0.00016, 0.00042)  # Velocidade de cada camada (paralaxe), a foto (camada 0) não se move
         for estrela in self.estrelas:
             estrela["fase"] += estrela["ritmo"]
             estrela["x"] -= deriva[estrela["camada"]]
@@ -492,26 +501,30 @@ class CenaStarHunter:
 
     def desenhar(self, painter, w, h):
 
-        # Fundo: azul-noite no topo, roxo profundo embaixo
-        grad = QLinearGradient(0, 0, 0, h)
-        grad.setColorAt(0.0, QColor("#060A1C"))
-        grad.setColorAt(0.55, QColor("#0E1438"))
-        grad.setColorAt(1.0, QColor("#1A0F33"))
-        painter.fillRect(QRectF(0, 0, w, h), grad)
-
-        # Nebulosas: a imagem pronta "respira" (opacidade) e flutua devagar (deslocamento)
+        # Foto do espaço, fixa (movimentar a imagem inteira causava enjoo)
         escala_tela = painter.device().devicePixelRatio()
         if self.cache_tamanho != (w, h, escala_tela):
             self._desenhar_cache(w, h, escala_tela)
         t = self.tempo
-        painter.setOpacity(0.82 + 0.18 * math.sin(t * 0.012))
-        dx = -w * 0.05 + math.sin(t * 0.004) * w * 0.012
-        dy = -h * 0.05 + math.cos(t * 0.003) * h * 0.010
-        colar_imagem(painter, dx, dy, self.cache, escala_tela)
-        painter.setOpacity(1.0)
+        colar_imagem(painter, 0, 0, self.cache, escala_tela)
 
-        # Estrelas cintilando (a camada próxima ganha um halo de luz)
+        # Estrelas fortes da foto pulsando: um halo azulado que cresce e diminui, cada um no seu ritmo
         painter.setPen(Qt.PenStyle.NoPen)
+        for i, (foto_x, foto_y, tamanho) in enumerate(self.ESTRELAS_DA_FOTO):
+            forca = max(0.0, math.sin(t * (0.022 + i * 0.0015) + i * 1.9))
+            if forca < 0.05:
+                continue
+            x = self.foto_x + foto_x * self.foto_escala
+            y = self.foto_y + foto_y * self.foto_escala
+            r = tamanho * self.foto_escala * (0.45 + 0.35 * forca)
+            halo = QRadialGradient(x, y, r)
+            halo.setColorAt(0.0, QColor(255, 255, 255, int(200 * forca)))
+            halo.setColorAt(0.2, QColor(150, 215, 255, int(70 * forca)))
+            halo.setColorAt(1.0, QColor(70, 180, 255, 0))
+            painter.setBrush(QBrush(halo))
+            painter.drawEllipse(QPointF(x, y), r, r)
+
+        # Estrelas em movimento, cintilando (a camada próxima ganha um halo de luz)
         for estrela in self.estrelas:
             pisca = 0.55 + 0.45 * math.sin(estrela["fase"])
             alfa = int(255 * estrela["brilho"] * pisca)
@@ -555,29 +568,31 @@ class CenaStarHunter:
             painter.drawEllipse(QPointF(hx, hy), 7, 7)
 
 # --------------------------------------------------------------------------------------------------------------------
-# --- Cena do Tema Komoki (floresta antiga com água) ---
+# --- Cena do Tema Komoki (floresta ao amanhecer, em pixel art) ---
 # --------------------------------------------------------------------------------------------------------------------
 
 class CenaKomoki:
 
     """
-    Floresta antiga e enevoada com um espelho d'água, usada no fundo do tema Komoki
-    -> Parte fixa (desenhada uma vez): névoa de luz, troncos distantes e próximos com musgo, copa, água e ilhas de musgo
-    -> Parte animada: raios de sol que pulsam, folhas caindo com a brisa, luzinhas flutuando e ondulações na água
+    Floresta com o sol passando entre as árvores, usada no fundo do tema Komoki
+    -> Parte fixa: uma foto real, encolhida até virar pixel art (cada pixel da arte é um quadradinho na tela)
+    -> Parte animada: raios que saem do sol e pulsam, folhas caindo com a brisa e luzinhas flutuando
+    -> Tudo é desenhado na mesma imagem pequena e ampliado junto, assim os efeitos também ficam pixelados
     """
 
-    NIVEL_AGUA = 0.80  # Altura (de 0 a 1) onde começa o espelho d'água
+    SOL = (423, 77)    # Posição do sol na foto, em pixels da imagem original
 
     def __init__(self):
-        sorteio = random.Random(5)  # Semente fixa: a floresta é sempre a mesma, só a animação muda
+        sorteio = random.Random(5)  # Semente fixa: as folhas e luzinhas começam sempre nos mesmos lugares
         self.tempo = 0
 
-        # Raios de sol: posição do topo, largura, inclinação e fase (cada raio pulsa no seu ritmo)
+        # Raios de sol: ângulo (90 = reto para baixo), abertura, comprimento e fase (cada raio pulsa no seu ritmo)
         self.raios = [
-            {"x": 0.18, "largura": 0.07, "inclinacao": 0.30, "fase": 0.0},
-            {"x": 0.36, "largura": 0.11, "inclinacao": 0.34, "fase": 1.7},
-            {"x": 0.52, "largura": 0.05, "inclinacao": 0.28, "fase": 3.1},
-            {"x": 0.66, "largura": 0.09, "inclinacao": 0.32, "fase": 4.4}
+            {"angulo": 152, "abertura": 5, "comprimento": 0.75, "fase": 0.0},
+            {"angulo": 128, "abertura": 7, "comprimento": 1.05, "fase": 1.7},
+            {"angulo": 106, "abertura": 5, "comprimento": 0.95, "fase": 3.1},
+            {"angulo": 80, "abertura": 6, "comprimento": 0.90, "fase": 4.4},
+            {"angulo": 52, "abertura": 5, "comprimento": 0.80, "fase": 5.3}
         ]
 
         # Folhas: cada uma cai, balança de um lado para o outro e gira no ar
@@ -596,10 +611,8 @@ class CenaKomoki:
                 "raio": sorteio.uniform(1.6, 2.6)
             })
 
-        self.ondas = []            # Ondulações abertas na água neste momento
-        self.proxima_onda = 30     # Quadros até a próxima ondulação
-        self.cache = None
-        self.cache_tamanho = None
+        self.escala = 3            # Tamanho de cada pixel da arte na tela
+        self.tamanho = None        # (largura, altura) da janela para a qual a floresta foi preparada
 
     @staticmethod
     def _nova_folha(sorteio, cores, y_inicial):
@@ -612,136 +625,12 @@ class CenaKomoki:
             "tamanho": sorteio.uniform(5.5, 10.0), "cor": sorteio.choice(cores)
         }
 
-    def _tronco(self, x, largura, topo, base, abertura):
-        # Caminho de um tronco: sobe levemente afunilado e se abre em raízes na base
-        caminho = QPainterPath()
-        caminho.moveTo(x - largura * 0.42, topo)
-        caminho.lineTo(x + largura * 0.42, topo)
-        caminho.cubicTo(x + largura * 0.48, base * 0.7, x + largura * 0.5, base - abertura * 2,
-                        x + largura * 0.5 + abertura, base)
-        caminho.lineTo(x - largura * 0.5 - abertura, base)
-        caminho.cubicTo(x - largura * 0.5, base - abertura * 2, x - largura * 0.48, base * 0.7,
-                        x - largura * 0.42, topo)
-        return caminho
+    def _preparar(self, w, h):
 
-    def _desenhar_cache(self, w, h, escala_tela):
-
-        # Toda a parte fixa da floresta, desenhada só quando a janela muda de tamanho (ou de escala)
-        imagem = QImage(math.ceil(w * escala_tela), math.ceil(h * escala_tela), QImage.Format.Format_ARGB32_Premultiplied)
-        p = QPainter(imagem)
-        p.scale(escala_tela, escala_tela)  # Desenha já no tamanho real da tela (os troncos ficam com as bordas limpas)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        sorteio = random.Random(9)
-        agua = h * self.NIVEL_AGUA
-
-        # Fundo: copa escura no alto, uma clareira de névoa iluminada e a mata escurecendo até a água
-        grad = QLinearGradient(0, 0, 0, h)
-        grad.setColorAt(0.0, QColor("#2E5640"))
-        grad.setColorAt(0.20, QColor("#6E9A6E"))
-        grad.setColorAt(0.45, QColor("#4B7A5E"))
-        grad.setColorAt(0.78, QColor("#24473B"))
-        grad.setColorAt(1.0, QColor("#0F2626"))
-        
-        # O '+ 1' cobre também o último pixel quando a escala da tela não é inteira (ex: 125%),
-        # senão a borda da imagem ficaria com um resto de cor qualquer da memória
-        p.fillRect(QRectF(0, 0, w + 1, h + 1), grad)
-
-        # Troncos distantes, apagados pela neblina
-        for x in (0.12, 0.24, 0.44, 0.58, 0.83, 0.97):
-            largura = w * sorteio.uniform(0.035, 0.055)
-            p.setBrush(QColor(150, 190, 160, 70))
-            p.drawPath(self._tronco(x * w, largura, 0, agua, largura * 0.4))
-
-        # Faixa de neblina no meio da mata
-        neblina = QLinearGradient(0, h * 0.30, 0, h * 0.70)
-        neblina.setColorAt(0.0, QColor(210, 235, 200, 0))
-        neblina.setColorAt(0.5, QColor(210, 235, 200, 45))
-        neblina.setColorAt(1.0, QColor(210, 235, 200, 0))
-        p.fillRect(QRectF(0, 0, w, h), neblina)
-
-        # Troncos próximos, grossos e cobertos de musgo do lado da luz
-        troncos = [(0.05, 0.12), (0.29, 0.07), (0.74, 0.13), (0.95, 0.09)]
-        caminhos_troncos = []
-        for x, fracao in troncos:
-            largura = w * fracao
-            caminho = self._tronco(x * w, largura, 0, agua + h * 0.01, largura * 0.55)
-            caminhos_troncos.append(caminho)
-            casca = QLinearGradient(x * w - largura / 2, 0, x * w + largura / 2, 0)
-            casca.setColorAt(0.0, QColor("#4F7B4C"))   # lado iluminado, com musgo
-            casca.setColorAt(0.35, QColor("#2A4A39"))
-            casca.setColorAt(1.0, QColor("#15291F"))   # lado na sombra
-            p.setBrush(QBrush(casca))
-            p.drawPath(caminho)
-
-            # Faixas de musgo escorrendo pelo lado iluminado do tronco
-            # Cada faixa é um contorno ondulado, mais fino nas pontas, que aparece e some suavemente (gradiente)
-            for _ in range(4):
-                largura_faixa = largura * sorteio.uniform(0.05, 0.11)
-                x_faixa = x * w - largura * sorteio.uniform(0.12, 0.38)
-                y_inicio = sorteio.uniform(0.05, 0.55) * agua
-                comprimento = sorteio.uniform(0.20, 0.45) * agua
-                fase = sorteio.uniform(0, 6.28)
-                passos = 10
-                lado_esquerdo, lado_direito = [], []
-                for i in range(passos + 1):
-                    y = y_inicio + comprimento * i / passos
-                    ondulacao = math.sin(i * 0.9 + fase) * largura_faixa * 0.4      # Faz a faixa serpentear
-                    metade = largura_faixa * 0.5 * (0.35 + 0.65 * math.sin(math.pi * i / passos))  # Afina nas pontas
-                    lado_esquerdo.append(QPointF(x_faixa + ondulacao - metade, y))
-                    lado_direito.append(QPointF(x_faixa + ondulacao + metade, y))
-                faixa = QPainterPath()
-                faixa.moveTo(lado_esquerdo[0])
-                for ponto in lado_esquerdo[1:] + lado_direito[::-1]:
-                    faixa.lineTo(ponto)
-                faixa.closeSubpath()
-                musgo = QLinearGradient(0, y_inicio, 0, y_inicio + comprimento)
-                musgo.setColorAt(0.0, QColor(120, 175, 90, 0))
-                musgo.setColorAt(0.5, QColor(120, 175, 90, sorteio.randint(70, 110)))
-                musgo.setColorAt(1.0, QColor(120, 175, 90, 0))
-                p.setBrush(QBrush(musgo))
-                p.drawPath(faixa)
-
-        # Copa: tufos de folhagem escura emoldurando o topo, com algumas folhas iluminadas
-        for _ in range(46):
-            cx = sorteio.uniform(-0.05, 1.05) * w
-            cy = sorteio.uniform(-0.06, 0.10) * h
-            r = sorteio.uniform(0.03, 0.08) * w
-            p.setBrush(QColor(sorteio.choice(["#18352A", "#1E3F30", "#234836", "#2F5A3E"])))
-            p.drawEllipse(QPointF(cx, cy), r, r * 0.75)
-        for _ in range(18):
-            cx, cy = sorteio.uniform(0, 1) * w, sorteio.uniform(0.0, 0.12) * h
-            p.setBrush(QColor(140, 190, 100, 70))
-            p.drawEllipse(QPointF(cx, cy), w * 0.012, w * 0.008)
-
-        # Água: verde-azulada, com o reflexo dos troncos de cabeça para baixo
-        agua_grad = QLinearGradient(0, agua, 0, h)
-        agua_grad.setColorAt(0.0, QColor("#2C5E58"))
-        agua_grad.setColorAt(1.0, QColor("#0D2827"))
-        p.fillRect(QRectF(0, agua, w, h - agua), agua_grad)
-        p.save()
-        p.setClipRect(QRectF(0, agua, w, h - agua))
-        p.translate(0, agua * 2)
-        p.scale(1, -1)  # Espelha na vertical, a partir do nível da água
-        p.setBrush(QColor(10, 30, 26, 90))
-        for caminho in caminhos_troncos:
-            p.drawPath(caminho)
-        p.restore()
-        p.setBrush(QColor(200, 240, 215, 40))
-        p.drawRect(QRectF(0, agua - 1, w, 1.5))  # Linha de luz na superfície
-
-        # Ilhas de musgo sobre a água (verde vivo no topo, escuras embaixo)
-        for x, y, largura in ((0.18, 0.90, 0.16), (0.52, 0.86, 0.10), (0.86, 0.93, 0.18), (0.40, 0.97, 0.12)):
-            ilha = QLinearGradient(0, y * h - largura * w * 0.15, 0, y * h + largura * w * 0.12)
-            ilha.setColorAt(0.0, QColor("#7DB863"))
-            ilha.setColorAt(0.5, QColor("#3F7340"))
-            ilha.setColorAt(1.0, QColor("#1C3A2A"))
-            p.setBrush(QBrush(ilha))
-            p.drawEllipse(QPointF(x * w, y * h), largura * w * 0.5, largura * w * 0.13)
-        p.end()
-
-        self.cache = QPixmap.fromImage(imagem)
-        self.cache_tamanho = (w, h, escala_tela)
+        # Encolhe a foto até a resolução da arte, só quando a janela muda de tamanho
+        self.floresta, self.escala, x, y, zoom = pixelizar_foto("komoki_floresta.png", w, h)
+        self.sol = ((x + self.SOL[0] * zoom) * self.escala, (y + self.SOL[1] * zoom) * self.escala)
+        self.tamanho = (w, h)
 
     def avancar(self):
 
@@ -764,311 +653,122 @@ class CenaKomoki:
             luz["x"] += math.sin(luz["fase"] * 0.7) * 0.0005
             luz["y"] += math.cos(luz["fase"] * 0.5) * 0.0004
 
-        # Ondulações: nascem de tempos em tempos e se abrem até sumir
-        for onda in self.ondas:
-            onda["vida"] += 1
-        self.ondas = [onda for onda in self.ondas if onda["vida"] < 80]
-        self.proxima_onda -= 1
-        if self.proxima_onda <= 0:
-            self.ondas.append({"x": random.uniform(0.05, 0.95),
-                               "y": random.uniform(self.NIVEL_AGUA + 0.03, 0.97), "vida": 0})
-            self.proxima_onda = random.randint(50, 130)
-
     def desenhar(self, painter, w, h):
-
-        # Parte fixa da floresta (imagem pronta)
-        escala_tela = painter.device().devicePixelRatio()
-        if self.cache_tamanho != (w, h, escala_tela):
-            self._desenhar_cache(w, h, escala_tela)
-        colar_imagem(painter, 0, 0, self.cache, escala_tela)
+        if self.tamanho != (w, h):
+            self._preparar(w, h)
         t = self.tempo
-        painter.setPen(Qt.PenStyle.NoPen)
 
-        # Raios de sol atravessando a copa: faixas inclinadas de luz dourada que pulsam e balançam
+        # Os efeitos são pintados sobre uma cópia da imagem pequena, sem suavizar as bordas
+        # Com o 'scale', as contas abaixo continuam usando as medidas da janela
+        quadro = self.floresta.copy()
+        p = QPainter(quadro)
+        p.scale(1 / self.escala, 1 / self.escala)
+        p.setPen(Qt.PenStyle.NoPen)
+        ampliacao = self.escala / 3    # Em janelas grandes os pixels crescem, e as folhas e luzinhas crescem junto
+
+        # Raios de sol: faixas de luz dourada que se abrem a partir do sol, pulsam e balançam
+        sol_x, sol_y = self.sol
         for raio in self.raios:
-            forca = 0.65 + 0.35 * math.sin(t * 0.018 + raio["fase"])
-            x_topo = (raio["x"] + math.sin(t * 0.004 + raio["fase"]) * 0.01) * w
-            largura = raio["largura"] * w
-            deslocamento = raio["inclinacao"] * h  # Quanto o raio anda para a direita até chegar embaixo
-            caminho = QPainterPath()
-            caminho.moveTo(x_topo, 0)
-            caminho.lineTo(x_topo + largura, 0)
-            caminho.lineTo(x_topo + largura * 2.2 + deslocamento, h * self.NIVEL_AGUA)
-            caminho.lineTo(x_topo + deslocamento, h * self.NIVEL_AGUA)
+            forca = 0.60 + 0.40 * math.sin(t * 0.018 + raio["fase"])
+            angulo = raio["angulo"] + math.sin(t * 0.004 + raio["fase"]) * 3
+            alcance = raio["comprimento"] * h
+            caminho = QPainterPath(QPointF(sol_x, sol_y))
+            for lado in (-1, 1):
+                direcao = math.radians(angulo + raio["abertura"] * lado)
+                caminho.lineTo(sol_x + math.cos(direcao) * alcance, sol_y + math.sin(direcao) * alcance)
             caminho.closeSubpath()
-            luz = QLinearGradient(0, 0, 0, h * self.NIVEL_AGUA)
-            luz.setColorAt(0.0, QColor(255, 245, 200, int(70 * forca)))
-            luz.setColorAt(0.6, QColor(255, 240, 190, int(28 * forca)))
+            luz = QRadialGradient(sol_x, sol_y, alcance)
+            luz.setColorAt(0.0, QColor(255, 245, 200, int(120 * forca)))
+            luz.setColorAt(0.5, QColor(255, 240, 190, int(42 * forca)))
             luz.setColorAt(1.0, QColor(255, 240, 190, 0))
-            painter.setBrush(QBrush(luz))
-            painter.drawPath(caminho)
+            p.setBrush(QBrush(luz))
+            p.drawPath(caminho)
 
-        # Ondulações na água: elipses achatadas que se abrem e somem
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        for onda in self.ondas:
-            progresso = onda["vida"] / 80.0
-            raio_onda = 4 + progresso * 34
-            alfa = int(110 * (1 - progresso))
-            painter.setPen(QPen(QColor(210, 245, 230, alfa), 1.0))
-            painter.drawEllipse(QPointF(onda["x"] * w, onda["y"] * h), raio_onda, raio_onda * 0.28)
-        painter.setPen(Qt.PenStyle.NoPen)
+        # Brilho do sol, que respira devagar
+        raio_sol = h * (0.10 + 0.02 * math.sin(t * 0.03))
+        clarao = QRadialGradient(sol_x, sol_y, raio_sol)
+        clarao.setColorAt(0.0, QColor(255, 252, 225, 210))
+        clarao.setColorAt(0.35, QColor(255, 240, 180, 80))
+        clarao.setColorAt(1.0, QColor(255, 235, 170, 0))
+        p.setBrush(QBrush(clarao))
+        p.drawEllipse(QPointF(sol_x, sol_y), raio_sol, raio_sol)
 
         # Luzinhas flutuando (como vaga-lumes ou espíritos da floresta)
         for luz_v in self.luzes:
             brilho = 0.5 + 0.5 * math.sin(luz_v["fase"])
-            x, y, r = luz_v["x"] * w, luz_v["y"] * h, luz_v["raio"]
+            x, y, r = luz_v["x"] * w, luz_v["y"] * h, luz_v["raio"] * ampliacao
             halo = QRadialGradient(x, y, r * 5)
             halo.setColorAt(0.0, QColor(215, 255, 160, int(150 * brilho)))
             halo.setColorAt(1.0, QColor(215, 255, 160, 0))
-            painter.setBrush(QBrush(halo))
-            painter.drawEllipse(QPointF(x, y), r * 5, r * 5)
-            painter.setBrush(QColor(240, 255, 210, int(230 * brilho)))
-            painter.drawEllipse(QPointF(x, y), r * 0.6, r * 0.6)
+            p.setBrush(QBrush(halo))
+            p.drawEllipse(QPointF(x, y), r * 5, r * 5)
+            p.fillRect(QRectF(x, y, self.escala, self.escala), QColor(240, 255, 210, int(230 * brilho)))
 
         # Folhas caindo: cada uma gira e "vira" (o achatamento imita a folha girando em 3D)
         for folha in self.folhas:
-            s = folha["tamanho"]
-            painter.save()
-            painter.translate(folha["x"] * w, folha["y"] * h)
-            painter.rotate(folha["angulo"])
-            painter.scale(1.0, 0.35 + 0.65 * abs(math.cos(folha["fase"] * 1.3)))
-            forma = QPainterPath()
-            forma.moveTo(-s, 0)
-            forma.quadTo(0, -s * 0.55, s, 0)
-            forma.quadTo(0, s * 0.55, -s, 0)
-            painter.setBrush(folha["cor"])
-            painter.drawPath(forma)
-            painter.setPen(QPen(QColor(40, 70, 30, 120), 0.8))  # Nervura central
-            painter.drawLine(QPointF(-s * 0.85, 0), QPointF(s * 0.85, 0))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.restore()
+            s = folha["tamanho"] * ampliacao
+            p.save()
+            p.translate(folha["x"] * w, folha["y"] * h)
+            p.rotate(folha["angulo"])
+            p.scale(1.0, 0.45 + 0.55 * abs(math.cos(folha["fase"] * 1.3)))
+            forma = QPainterPath(QPointF(-s, 0))
+            forma.quadTo(0, -s * 0.9, s, 0)
+            forma.quadTo(0, s * 0.9, -s, 0)
+            p.setBrush(folha["cor"])
+            p.drawPath(forma)
+            p.restore()
+        p.end()
+
+        # Amplia a arte para o tamanho da janela, sem suavizar (cada pixel vira um quadradinho nítido)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        painter.drawImage(QRectF(0, 0, quadro.width() * self.escala, quadro.height() * self.escala), quadro)
+        painter.restore()
 
 # --------------------------------------------------------------------------------------------------------------------
-# --- Cena do Tema Time Moves Slow (fim de tarde no interior, em pixel art) ---
+# --- Cena do Tema Time Moves Slow (fim de tarde na cidade, em pixel art) ---
 # --------------------------------------------------------------------------------------------------------------------
 
 class CenaTimeMovesSlow:
 
     """
-    Pôr do sol numa cidadezinha do interior do Sul/Sudeste, em pixel art, onde o tempo parece ter parado
-    -> Técnica: a cena é desenhada numa imagem minúscula (~220 px de largura) e ampliada sem suavização,
-       num fator inteiro, então cada pixel da arte vira um quadradinho do mesmo tamanho na tela
-    -> Parte fixa: céu em faixas de cor, sol no horizonte, morros e as silhuetas (casas, araucárias e postes)
-    -> Parte animada (quase parada, de propósito): nuvens muito lentas, estrelas cintilando, fios balançando
-       com o vento, o poste de luz que pisca de vez em quando, uma janela que apaga e acende e
-       um bando de passarinhos cruzando o céu
+    Pôr do sol na cidade, visto entre os galhos de uma árvore, onde o tempo parece ter parado
+    -> Parte fixa: uma foto real transformada em pixel art (a mesma técnica do Komoki)
+    -> Parte animada (bem calma, de propósito): o sol que respira, o reflexo dele na lente da "câmera",
+       janelas que apagam, acendem e piscam nos prédios e um bando de passarinhos cruzando o céu
     """
 
-    LARGURA_ARTE = 220        # Largura aproximada da imagem pequena (em "pixels de arte")
     COR_SILHUETA = "#130A13"  # Quase preto, puxado para o roxo
-    CORES_CEU = [             # Do alto do céu até o horizonte
-        (0.00, (28, 20, 51)), (0.30, (58, 31, 74)), (0.55, (122, 46, 88)),
-        (0.72, (194, 58, 62)), (0.86, (232, 104, 58)), (1.00, (247, 178, 94))
-    ]
+    SOL = (457, 322)          # Posição do sol na foto, em pixels da imagem original
+    TOPO_PREDIOS = 301        # Altura do prédio mais alto na foto (os passarinhos voam acima dela)
+    JANELAS = ((262, 357), (246, 351), (291, 353), (146, 354), (164, 364), (70, 351), (84, 361), (8, 322), (14, 343))  # Nos prédios
+
+    # Reflexos na lente: ficam numa linha reta que sai do sol e passa pelo centro da tela, como numa câmera de verdade
+    # Cada um tem (posição na linha: 0 = sol, 1 = centro da tela, 2 = lado oposto), tamanho, tom de cinza e força
+    REFLEXOS = (
+        (-0.45, 0.050, 235, 80), (0.38, 0.028, 255, 125), (0.62, 0.060, 240, 72), (0.92, 0.034, 225, 88),
+        (1.30, 0.095, 230, 58), (1.62, 0.042, 245, 84), (2.05, 0.130, 220, 46)
+    )
 
     def __init__(self):
         self.tempo = 0
         self.tamanho = None       # (largura, altura) da janela para a qual a arte foi preparada
         self.escala = 3           # Tamanho de cada pixel da arte na tela
-        self.poste_aceso = True
-        self.proxima_piscada = 300
-        self.piscadas = 0
-        self.janela_acesa = True
-        self.proxima_janela = 900
+        self.acesas = [True] * len(self.JANELAS)    # Quais janelas estão com a luz acesa
+        self.proxima_janela = 50    # Quadros até a próxima mudança numa janela (~2 segundos)
+        self.piscando = None        # Janela que está piscando agora: [qual é, quantas piscadas faltam]
         self.bando = None           # Bando de passarinhos cruzando o céu (None quando não há nenhum)
         self.proximo_bando = 250    # Quadros até o próximo bando (~10 segundos)
 
-    def _cor_ceu(self, t):
-        # Mistura as cores do céu conforme a altura (t = 0 no topo, 1 no horizonte)
-        for (t1, c1), (t2, c2) in zip(self.CORES_CEU, self.CORES_CEU[1:]):
-            if t <= t2:
-                f = (t - t1) / (t2 - t1)
-                return QColor(*(int(a + (b - a) * f) for a, b in zip(c1, c2)))
-        return QColor(*self.CORES_CEU[-1][1])
-
-    @staticmethod
-    def _araucaria(p, x, base, altura, abertura):
-        # Araucária: tronco fino e reto com a copa em forma de taça (galhos subindo até um topo achatado)
-        topo = base - altura
-        p.drawRect(x, topo + 3, 1, altura - 3)
-        for lado in (-1, 1):
-            for k in range(4):
-                # Cada galho sai do tronco e sobe até a borda da copa, terminando num tufo de folhas
-                ponta_x = x + lado * int(abertura * (1.0 - k * 0.22))
-                ponta_y = topo - (3 - k) // 2
-                p.drawLine(x, topo + 3 + k * 2, ponta_x, ponta_y)
-                p.drawEllipse(ponta_x - 2, ponta_y - 1, 4, 2)
-        p.drawEllipse(x - 2, topo - 1, 4, 2)
-
-    @staticmethod
-    def _fio(p, x1, y1, x2, y2, curvatura):
-        # Fio entre dois postes, caindo numa curva suave no meio (como um fio de verdade)
-        pontos = []
-        passos = max(4, abs(x2 - x1) // 3)
-        for i in range(passos + 1):
-            t = i / passos
-            pontos.append(QPointF(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + curvatura * 4 * t * (1 - t)))
-        for a, b in zip(pontos, pontos[1:]):
-            p.drawLine(a, b)
-
-    def _curvatura(self, curva, fase):
-        # Curvatura do fio neste instante: o vento fica mais forte e mais fraco devagar, e o fio balança junto
-        # O balanço é bem lento (um vai e volta a cada ~21 segundos), combinando com a calma do tema
-        forca_vento = 0.6 + 0.4 * math.sin(self.tempo * 0.0015)
-        return curva + math.sin(self.tempo * 0.012 + fase) * 1.3 * forca_vento
-
     def _preparar(self, w, h):
 
-        # Monta as camadas fixas na resolução da arte (só quando a janela muda de tamanho)
-        self.escala = max(2, round(w / self.LARGURA_ARTE))
-        lw, lh = math.ceil(w / self.escala), math.ceil(h / self.escala)
-        self.lw, self.lh = lw, lh
-        sorteio = random.Random(3)
-        horizonte = int(lh * 0.74)
-        chao = int(lh * 0.88)
-
-        # --- Céu em faixas de cor, com um "xadrez" de pixels (dithering) na transição entre as faixas ---
-        self.ceu = QImage(lw, lh, QImage.Format.Format_RGB32)
-        p = QPainter(self.ceu)
-        faixas = 14
-        for y in range(lh):
-            posicao = min(y / horizonte, 0.999) * faixas
-            faixa = int(posicao)
-            p.fillRect(0, y, lw, 1, self._cor_ceu((faixa + 0.5) / faixas))
-            if posicao - faixa > 0.72 and faixa + 1 < faixas:
-                proxima = self._cor_ceu((faixa + 1.5) / faixas)
-                for x in range(y % 2, lw, 2):
-                    p.fillRect(x, y, 1, 1, proxima)
-
-        # Sol se pondo: anéis de luz em degraus (sem degradê suave, como na pixel art)
-        sol_x = int(lw * 0.46)
-        p.setPen(Qt.PenStyle.NoPen)
-        for raio, cor in ((15, QColor(247, 160, 80, 90)), (11, QColor(250, 190, 100, 150)), (8, QColor(255, 214, 140)), (6, QColor(255, 232, 170))):
-            p.setBrush(cor)
-            p.drawEllipse(sol_x - raio, horizonte - raio, raio * 2, raio * 2)
-
-        # Morros distantes (roxo) e mais próximos (mais escuros), cobrindo a metade de baixo do sol
-        for cor, nivel, ondas in ((QColor("#4A2342"), horizonte - 2, (0.05, 3, 0.13, 2)),
-                                  (QColor("#2C1430"), horizonte + 5, (0.035, 4, 0.09, 2))):
-            contorno = QPainterPath()
-            contorno.moveTo(0, lh)
-            for x in range(0, lw + 4, 3):
-                contorno.lineTo(x, nivel + math.sin(x * ondas[0]) * ondas[1] + math.sin(x * ondas[2] + 1) * ondas[3])
-            contorno.lineTo(lw, lh)
-            contorno.closeSubpath()
-            p.setBrush(cor)
-            p.drawPath(contorno)
-        p.end()
-
-        # --- Silhuetas: tudo o que fica na frente do céu, numa imagem com fundo transparente ---
-        self.silhuetas = QImage(lw, lh, QImage.Format.Format_ARGB32_Premultiplied)
-        self.silhuetas.fill(Qt.GlobalColor.transparent)
-        p = QPainter(self.silhuetas)
-        p.setPen(Qt.PenStyle.NoPen)
-
-        # Araucárias distantes (num roxo mais claro, como se estivessem no meio da neblina do fim de tarde)
-        p.setPen(QColor("#3A1A34"))
-        p.setBrush(QColor("#3A1A34"))
-        for fx, altura, abertura in ((0.50, 18, 6), (0.58, 14, 5), (0.92, 20, 7)):
-            self._araucaria(p, int(lw * fx), horizonte + 6, altura, abertura)
-
-        cor = QColor(self.COR_SILHUETA)
-        p.setPen(cor)
-        p.setBrush(cor)
-
-        # Chão e arbustos
-        p.drawRect(0, chao, lw, lh - chao)
-        for _ in range(int(lw / 6)):
-            bx = sorteio.randint(0, lw)
-            raio = sorteio.randint(2, 5)
-            p.drawEllipse(bx - raio, chao - raio + 1, raio * 2, raio * 2)
-
-        # Casas com janelas (as posições das janelas ficam guardadas para acender a luz depois)
-        self.janelas = []
-        for fx, largura, altura in ((0.08, 24, 12), (0.80, 28, 14)):
-            cx = int(lw * fx)
-            p.drawRect(cx, chao - altura, largura, altura)
-            telhado = QPainterPath()
-            telhado.moveTo(cx - 2, chao - altura)
-            telhado.lineTo(cx + largura // 2, chao - altura - 8)
-            telhado.lineTo(cx + largura + 2, chao - altura)
-            telhado.closeSubpath()
-            p.drawPath(telhado)
-            p.drawRect(cx + largura - 6, chao - altura - 9, 2, 5)   # Chaminé
-            for jx in range(cx + 4, cx + largura - 4, 8):
-                self.janelas.append((jx, chao - altura + 4))
-
-        # Araucárias próximas
-        for fx, altura, abertura in ((0.27, 30, 10), (0.66, 24, 8)):
-            self._araucaria(p, int(lw * fx), chao, altura, abertura)
-
-        # Postes com travessas e fios caindo em curva entre eles
-        topos = []
-        for fx in (0.17, 0.53, 0.89):
-            px = int(lw * fx)
-            topo = chao - int(lh * 0.22)
-            p.drawRect(px, topo, 1, chao - topo)
-            p.drawRect(px - 5, topo + 2, 11, 1)            # Travessa de cima
-            p.drawRect(px - 3, topo + 6, 7, 1)             # Travessa de baixo
-            for dx in (-5, 0, 5):
-                p.drawRect(px + dx, topo + 1, 1, 1)        # Isoladores
-            topos.append((px, topo + 2))
-        p.drawRect(topos[1][0] + 1, topos[1][1] + 7, 3, 5)  # Transformador no poste do meio
-
-        # Fios: não entram na imagem fixa, pois balançam com o vento (são desenhados a cada quadro)
-        # Cada fio guarda (x1, y1, x2, y2, curvatura, fase do balanço); os 3 fios de um mesmo vão balançam quase juntos
-        self.fios = []
-        pontos_fio = [(-2, topos[0][1] + 3)] + topos + [(lw + 2, topos[2][1] + 4)]
-        fases_vaos = [sorteio.uniform(0, 6.28) for _ in range(len(pontos_fio) - 1)]
-        for desvio, curva in ((-5, 5), (0, 7), (5, 6)):
-            for vao, ((x1, y1), (x2, y2)) in enumerate(zip(pontos_fio, pontos_fio[1:])):
-                self.fios.append((x1 + desvio, y1, x2 + desvio, y2, curva, fases_vaos[vao] + sorteio.uniform(0, 0.6)))
-
-        # Fios de um poste mais próximo, fora da tela à direita, cruzando o céu lá no alto
-        for y_inicio, curva in ((int(lh * 0.10), 10), (int(lh * 0.14), 12)):
-            self.fios.append((lw + 2, y_inicio, -2, y_inicio + int(lh * 0.08), curva, sorteio.uniform(0, 6.28)))
-
-        # Passarinhos pousados no fio do meio (os fios do meio são os itens 4 a 7 da lista; o vão 1 e o 2 ficam entre os postes)
-        self.pousados = []
-        for fx in (0.34, 0.38, 0.72):
-            x = int(lw * fx)
-            vao = 1 if x < topos[1][0] else 2
-            self.pousados.append((x, 4 + vao))
-
-        # Poste de luz da rua: haste, braço curvo e a luminária (a luz dela é desenhada na parte animada)
-        lx = int(lw * 0.765)
-        topo_luz = chao - int(lh * 0.17)
-        p.drawRect(lx, topo_luz, 1, chao - topo_luz)
-        p.drawRect(lx - 4, topo_luz, 4, 1)
-        p.drawRect(lx - 6, topo_luz, 3, 2)
-        self.lampada = (lx - 5, topo_luz + 2)
-        p.end()
-
-        # Estrelas (só na parte alta do céu) e nuvens (cada nuvem é uma imagenzinha pronta)
-        self.estrelas = [{"x": sorteio.randint(0, lw - 1), "y": sorteio.randint(0, int(horizonte * 0.42)),
-                          "fase": sorteio.uniform(0, 6.28), "ritmo": sorteio.uniform(0.02, 0.06),
-                          "brilho": sorteio.uniform(0.4, 1.0)} for _ in range(55)]
-        self.nuvens = []
-        for _ in range(5):
-            largura = sorteio.randint(14, 36)
-            self.nuvens.append({"x": sorteio.uniform(-largura, lw), "y": sorteio.randint(int(lh * 0.28), int(lh * 0.60)),
-                                "velocidade": sorteio.uniform(0.006, 0.016), "imagem": self._nuvem(sorteio, largura)})
+        # Transforma a foto em pixel art e acha nela o sol e as janelas dos prédios, só quando a janela muda de tamanho
+        self.paisagem, self.escala, x, y, zoom = pixelizar_foto("time_moves_slow.png", w, h)
+        self.lw, self.lh = self.paisagem.width(), self.paisagem.height()
+        self.sol = (x + self.SOL[0] * zoom, y + self.SOL[1] * zoom)
+        self.janelas = [(int(x + jx * zoom), int(y + jy * zoom)) for jx, jy in self.JANELAS]
+        self.topo_predios = int(y + self.TOPO_PREDIOS * zoom)
         self.tamanho = (w, h)
-
-    @staticmethod
-    def _nuvem(sorteio, largura):
-        # Nuvem em pixel art: degraus de retângulos, escura em cima e iluminada pelo sol na borda de baixo
-        altura = max(4, largura // 5)
-        imagem = QImage(largura, altura + 1, QImage.Format.Format_ARGB32_Premultiplied)
-        imagem.fill(Qt.GlobalColor.transparent)
-        p = QPainter(imagem)
-        for linha in range(altura):
-            recuo = int(abs(linha - altura * 0.6) * sorteio.uniform(1.0, 2.2))
-            p.fillRect(recuo, linha, max(2, largura - recuo * 2), 1, QColor(90, 36, 64))
-        p.fillRect(2, altura - 1, largura - 4, 1, QColor(224, 106, 62))   # Borda iluminada pelo sol
-        p.fillRect(4, altura, largura - 8, 1, QColor(170, 70, 60))
-        p.end()
-        return imagem
 
     def avancar(self):
 
@@ -1076,30 +776,23 @@ class CenaTimeMovesSlow:
         self.tempo += 1
         if self.tamanho is None:
             return
-        for nuvem in self.nuvens:
-            nuvem["x"] += nuvem["velocidade"]
-            if nuvem["x"] > self.lw:
-                nuvem["x"] = -nuvem["imagem"].width()
-        for estrela in self.estrelas:
-            estrela["fase"] += estrela["ritmo"]
 
-        # O poste de luz pisca de vez em quando (algumas piscadas rápidas, depois fica aceso de novo)
-        self.proxima_piscada -= 1
-        if self.piscadas > 0:
-            if self.tempo % 3 == 0:
-                self.poste_aceso = not self.poste_aceso
-                self.piscadas -= 1
-        elif self.proxima_piscada <= 0:
-            self.piscadas = random.choice((2, 4, 6))
-            self.proxima_piscada = random.randint(400, 1000)
-        else:
-            self.poste_aceso = True
-
-        # Uma das janelas apaga e acende muito raramente (alguém andando pela casa)
+        # Janelas dos prédios: a cada poucos segundos, uma delas apaga, acende ou pisca (como uma lâmpada falhando)
         self.proxima_janela -= 1
-        if self.proxima_janela <= 0:
-            self.janela_acesa = not self.janela_acesa
-            self.proxima_janela = random.randint(600, 1500)
+        if self.piscando:
+            if self.tempo % 3 == 0:
+                qual, faltam = self.piscando
+                self.acesas[qual] = not self.acesas[qual]
+                self.piscando = [qual, faltam - 1] if faltam > 1 else None
+        elif self.proxima_janela <= 0:
+            qual = random.randrange(len(self.acesas))
+            if self.acesas[qual] and random.random() < 0.35:
+                self.piscando = [qual, random.choice((4, 6))]    # Número par: no fim, a luz volta a ficar acesa
+            elif self.acesas[qual] and sum(self.acesas) <= 4:
+                self.acesas[self.acesas.index(False)] = True     # Poucas luzes acesas: em vez de apagar, acende outra
+            else:
+                self.acesas[qual] = not self.acesas[qual]
+            self.proxima_janela = random.randint(35, 110)        # Entre ~1,5 e ~4,5 segundos
 
         # Bando de passarinhos voando devagar pelo céu, em formação de "V"
         if self.bando:
@@ -1116,34 +809,68 @@ class CenaTimeMovesSlow:
 
         # Monta a formação: o líder na frente e os outros atrás, alternando entre os dois lados do "V"
         # Cada passarinho tem um pequeno desvio e uma fase própria, para as asas não baterem todas juntas
-        # O bando voa no alto do céu, acima dos fios, onde não se confunde com as linhas e não fica atrás dos cards
+        # O bando voa no alto do céu ou logo acima dos prédios, as duas faixas que não ficam atrás dos cards
         membros = [(0, 0, random.randint(0, 15))]
         for i in range(1, random.randint(4, 7)):
             fileira = (i + 1) // 2
             lado = 1 if i % 2 else -1
             membros.append((-6 * fileira + random.randint(-1, 1), lado * fileira + random.randint(-1, 0), random.randint(0, 15)))
-        return {"x": -10.0, "y": random.randint(int(self.lh * 0.05), int(self.lh * 0.08)), "membros": membros}
+        altura = random.choice((int(self.lh * random.uniform(0.05, 0.08)), self.topo_predios - 5))
+        return {"x": -10.0, "y": altura, "membros": membros}
+
+    def _reflexo_lente(self, p, sol_x, sol_y):
+
+        # Efeito de apontar uma câmera para o sol: a luz bate nas lentes e forma manchas claras em linha reta
+        # -> Uma onda de brilho sai do sol e passa de mancha em mancha (~8 segundos cada volta)
+        # -> A fileira toda estica e encolhe bem pouco, como se a câmera estivesse na mão de alguém
+        centro_x, centro_y = self.lw / 2, self.lh / 2
+        balanco = 1 + 0.05 * math.sin(self.tempo * 0.013)
+        
+        for posicao, tamanho, cinza, forca in self.REFLEXOS:
+            onda = 0.5 + 0.5 * math.sin(self.tempo * 0.031 - abs(posicao) * 1.9)
+            alfa = int(forca * (0.30 + 0.70 * onda))
+            posicao *= balanco
+            x = sol_x + (centro_x - sol_x) * posicao
+            y = sol_y + (centro_y - sol_y) * posicao
+            raio = max(2, tamanho * self.lh)
+
+            # Cada mancha são dois hexágonos (o formato da abertura da lente), um dentro do outro, em degraus de luz
+            for fracao, divisor in ((1.0, 2), (0.62, 3)):
+                hexagono = QPainterPath(QPointF(x + raio * fracao, y))
+                for canto in range(1, 6):
+                    direcao = canto * math.pi / 3
+                    hexagono.lineTo(x + math.cos(direcao) * raio * fracao, y + math.sin(direcao) * raio * fracao)
+                hexagono.closeSubpath()
+                p.setBrush(QColor(cinza, cinza, cinza, alfa // divisor))
+                p.drawPath(hexagono)
+
+        # Risco de luz na horizontal, saindo do sol para os dois lados (curto, para não passar atrás do texto do progresso)
+        comprimento = self.lw * 0.12
+        risco = QLinearGradient(sol_x - comprimento, 0, sol_x + comprimento, 0)
+        risco.setColorAt(0.0, QColor(255, 255, 255, 0))
+        risco.setColorAt(0.5, QColor(255, 255, 255, int(120 + 60 * math.sin(self.tempo * 0.031))))    # A onda começa aqui
+        risco.setColorAt(1.0, QColor(255, 255, 255, 0))
+        p.fillRect(QRectF(int(sol_x - comprimento), int(sol_y), int(comprimento * 2), 1), risco)
 
     def desenhar(self, painter, w, h):
         if self.tamanho != (w, h):
             self._preparar(w, h)
 
-        # Monta o quadro na resolução da arte: céu, estrelas, nuvens, passarinho, silhuetas e luzes
-        quadro = self.ceu.copy()
+        # Monta o quadro na resolução da arte: paisagem, sol, passarinhos, janelas e reflexos na lente
+        quadro = self.paisagem.copy()
         p = QPainter(quadro)  # Sem antialiasing: as bordas ficam "quadradas", como na pixel art
         p.setPen(Qt.PenStyle.NoPen)
-        for estrela in self.estrelas:
-            pisca = 0.5 + 0.5 * math.sin(estrela["fase"])
-            alfa = int(255 * estrela["brilho"] * (0.25 + 0.75 * pisca))
-            x, y = estrela["x"], estrela["y"]
-            p.fillRect(x, y, 1, 1, QColor(255, 236, 220, alfa))
-            # As estrelas mais fortes, no auge do brilho, ganham uma cruzinha de luz (o "cintilar" da pixel art)
-            if estrela["brilho"] > 0.75 and pisca > 0.8:
-                cor_raio = QColor(255, 236, 220, alfa // 3)
-                for rx, ry in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                    p.fillRect(x + rx, y + ry, 1, 1, cor_raio)
-        for nuvem in self.nuvens:
-            p.drawImage(int(nuvem["x"]), nuvem["y"], nuvem["imagem"])
+
+        # Brilho do sol, que respira devagar
+        sol_x, sol_y = self.sol
+        raio_sol = self.lh * (0.20 + 0.02 * math.sin(self.tempo * 0.015))
+        brilho = QRadialGradient(sol_x, sol_y, raio_sol)
+        brilho.setColorAt(0.0, QColor(255, 214, 120, int(120 + 35 * math.sin(self.tempo * 0.015))))
+        brilho.setColorAt(0.4, QColor(255, 150, 70, 50))
+        brilho.setColorAt(1.0, QColor(255, 120, 60, 0))
+        p.setBrush(QBrush(brilho))
+        p.drawEllipse(QPointF(sol_x, sol_y), raio_sol, raio_sol)
+
         if self.bando:
             cor_passaro = QColor(self.COR_SILHUETA)
             for dx, dy, fase in self.bando["membros"]:
@@ -1157,43 +884,13 @@ class CenaTimeMovesSlow:
                 else:                                      # Asas abertas
                     p.fillRect(x - 2, y, 2, 1, cor_passaro)
                     p.fillRect(x + 1, y, 2, 1, cor_passaro)
-        p.drawImage(0, 0, self.silhuetas)
 
-        # Fios balançando com o vento e os passarinhos pousados, que balançam junto com o fio
-        cor_silhueta = QColor(self.COR_SILHUETA)
-        p.setPen(cor_silhueta)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for x1, y1, x2, y2, curva, fase in self.fios:
-            self._fio(p, x1, y1, x2, y2, self._curvatura(curva, fase))
-        p.setPen(Qt.PenStyle.NoPen)
-        for x, indice in self.pousados:
-            x1, y1, x2, y2, curva, fase = self.fios[indice]
-            t = (x - x1) / (x2 - x1)
-            y = int(y1 + (y2 - y1) * t + self._curvatura(curva, fase) * 4 * t * (1 - t))
-            p.fillRect(x, y - 2, 2, 2, cor_silhueta)
-            p.fillRect(x + 2, y - 1, 1, 1, cor_silhueta)
+        # Janelas acesas (amarelo quente)
+        for acesa, (jx, jy) in zip(self.acesas, self.janelas):
+            if acesa:
+                p.fillRect(jx, jy, 1, 1, QColor(255, 206, 96))
 
-        # Janelas acesas (amarelo quente); a primeira é a que apaga e acende
-        for indice, (jx, jy) in enumerate(self.janelas):
-            if indice == 0 and not self.janela_acesa:
-                continue
-            p.fillRect(jx, jy, 3, 3, QColor(255, 212, 90))
-
-        # Luz do poste da rua: a luminária e um cone de luz em degraus até o chão
-        if self.poste_aceso:
-            lx, ly = self.lampada
-            p.fillRect(lx - 1, ly - 1, 3, 1, QColor(255, 240, 180))
-            chao = int(self.lh * 0.88)
-            for degrau, alfa in ((0, 40), (1, 24), (2, 12)):
-                abertura = 3 + degrau * 4
-                cone = QPainterPath()
-                cone.moveTo(lx - 1 - degrau, ly)
-                cone.lineTo(lx + 1 + degrau, ly)
-                cone.lineTo(lx + abertura, chao)
-                cone.lineTo(lx - abertura, chao)
-                cone.closeSubpath()
-                p.setBrush(QColor(255, 210, 120, alfa))
-                p.drawPath(cone)
+        self._reflexo_lente(p, sol_x, sol_y)
         p.end()
 
         # Amplia a arte para o tamanho da janela, sem suavizar (cada pixel vira um quadradinho nítido)
@@ -1202,8 +899,292 @@ class CenaTimeMovesSlow:
         painter.drawImage(QRectF(0, 0, self.lw * self.escala, self.lh * self.escala), quadro)
         painter.restore()
 
+# --------------------------------------------------------------------------------------------------------------------
+# --- Cena do Tema Forever Morning (manhã no campo, pixel art do Misoshiru Studio) ---
+# --------------------------------------------------------------------------------------------------------------------
+
+class CenaForeverMorning:
+
+    """
+    Manhã de céu limpo com uma cidade ao longe, montada com as camadas originais
+    -> Parte fixa: céu, cidade e campo
+    -> Parte animada: as nuvens passam bem devagar, os dois cometas cintilam e, raramente, uma nave quebrada cruza o céu
+    """
+
+    LARGURA, ALTURA = 252, 108    # Tamanho das camadas, em "pixels de arte"
+
+    # Pedaços animados: (arquivo, x, y, largura, altura) de cada um dentro da sua camada
+    PEDACOS = {
+        "nuvens":    ("forever_nuvens.png", 0, 58, 252, 40),
+        "rastros":   ("forever_rastros.png", 45, 7, 56, 57),
+        "cometa_1":  ("forever_cometas.png", 90, 20, 20, 14),
+        "cometa_2":  ("forever_cometas.png", 90, 40, 20, 26),
+        "nave":      ("forever_nave.png", 109, 18, 90, 47)
+    }
+
+    def __init__(self):
+        self.tempo = 0
+        self.tamanho = None         # (largura, altura, escala da tela) para o qual as camadas foram preparadas
+        self.nuvem_x = 0.0          # Quanto as nuvens já andaram (em pixels de arte)
+        self.nave_x = None          # Posição da nave (None quando ela não está no céu)
+        self.proxima_nave = 1100    # Quadros até a nave passar (~45 segundos)
+
+    def _camada(self, arquivo, x, y, largura, altura):
+
+        # Abre uma camada, recorta o pedaço e amplia sem suavizar (cada pixel vira um quadradinho nítido)
+        if arquivo not in FOTOS_ABERTAS:
+            FOTOS_ABERTAS[arquivo] = QImage(os.path.join(caminho_icons, arquivo))
+        fator = self.pixel * self.escala_tela
+        pedaco = FOTOS_ABERTAS[arquivo].copy(x, y, largura, altura)
+        
+        if pedaco.isNull():
+            # Se o arquivo faltar, essa camada fica invisível e o resto da cena continua funcionando
+            pedaco = QImage(largura, altura, QImage.Format.Format_ARGB32_Premultiplied)
+            pedaco.fill(Qt.GlobalColor.transparent)
+        
+        return QPixmap.fromImage(pedaco.scaled(round(largura * fator), round(altura * fator)))
+
+    def _preparar(self, w, h, escala_tela):
+
+        # Monta as imagens prontas, só quando a janela muda de tamanho. A arte fica encostada embaixo e no centro
+        self.escala_tela = escala_tela
+        self.pixel = max(3, round(w / 320))
+        self.x0 = (w - self.LARGURA * self.pixel) / 2
+        self.y0 = h - self.ALTURA * self.pixel
+        self.pedacos = {nome: self._camada(*dados) for nome, dados in self.PEDACOS.items()}
+
+        # Céu: a camada dos artistas, com a cor do topo dela completando o que faltar em cima
+        self.ceu = QPixmap(math.ceil(w * escala_tela), math.ceil(h * escala_tela))
+        self.ceu.fill(QColor(115, 174, 204))
+        p = QPainter(self.ceu)
+        ceu = self._camada("forever_ceu.png", 0, 0, self.LARGURA, self.ALTURA)
+        p.drawTiledPixmap(0, round(self.y0 * escala_tela), self.ceu.width(), ceu.height(), ceu)
+        p.end()
+
+        # Chão: cidade e campo (os últimos 23 pixels da arte), repetidos para os lados quando a janela é larga
+        chao = self._camada("forever_cidade.png", 0, 85, self.LARGURA, 23)
+        p = QPainter(chao)
+        p.drawPixmap(0, 0, self._camada("forever_campo.png", 0, 85, self.LARGURA, 23))
+        p.end()
+        self.chao = QPixmap(self.ceu.width(), chao.height())
+        self.chao.fill(Qt.GlobalColor.transparent)
+        p = QPainter(self.chao)
+        p.drawTiledPixmap(0, 0, self.chao.width(), self.chao.height(), chao, round(-self.x0 * escala_tela) % chao.width(), 0)
+        p.end()
+        self.tamanho = (w, h, escala_tela)
+
+    def avancar(self):
+
+        # Um passo da animação (chamado ~25 vezes por segundo)
+        self.tempo += 1
+        self.nuvem_x = (self.nuvem_x + 0.022) % self.LARGURA
+        
+        if self.tamanho is None:
+            return
+        
+        if self.nave_x is None:
+            self.proxima_nave -= 1
+            if self.proxima_nave <= 0:
+                self.nave_x = -self.x0 / self.pixel - 92    # Começa fora da tela, à esquerda (a nave tem 90 de largura)
+        else:
+            self.nave_x += 0.24
+            if self.x0 + self.nave_x * self.pixel > self.tamanho[0]:
+                self.nave_x = None
+                self.proxima_nave = random.randint(3000, 6000)    # A próxima vem entre ~2 e ~4 minutos
+
+    def _colar(self, painter, nome, x, y, opacidade=1.0):
+
+        # Desenha um pedaço na posição dada em pixels de arte
+        painter.setOpacity(opacidade)
+        colar_imagem(painter, self.x0 + x * self.pixel, self.y0 + y * self.pixel, self.pedacos[nome], self.escala_tela)
+        painter.setOpacity(1.0)
+
+    def desenhar(self, painter, w, h):
+        escala_tela = painter.device().devicePixelRatio()
+        
+        if self.tamanho != (w, h, escala_tela):
+            self._preparar(w, h, escala_tela)
+        t = self.tempo
+        colar_imagem(painter, 0, 0, self.ceu, escala_tela)
+
+        # Nave quebrada, flutuando de leve
+        if self.nave_x is not None:
+            self._colar(painter, "nave", self.nave_x, 22 + math.sin(t * 0.02) * 1.5)
+
+        # Cometas cintilando, cada um no seu ritmo, e os rastros com um brilho mais calmo
+        # O '+ 8' desce os dois um pouco em relação à arte original, para aparecerem abaixo dos cards
+        self._colar(painter, "rastros", 45, 7 + 8, 0.72 + 0.28 * math.sin(t * 0.035))
+        self._colar(painter, "cometa_1", 90, 20 + 8, 0.62 + 0.38 * math.sin(t * 0.11))
+        self._colar(painter, "cometa_2", 90, 40 + 8, 0.68 + 0.32 * math.sin(t * 0.08 + 2))
+
+        # Nuvens: as pontas da imagem se encaixam, então basta repetir para os lados
+        x = -self.nuvem_x
+        while self.x0 + x * self.pixel > 0:
+            x -= self.LARGURA
+        while self.x0 + x * self.pixel < w:
+            self._colar(painter, "nuvens", x, 58)
+            x += self.LARGURA
+        colar_imagem(painter, 0, h - 23 * self.pixel, self.chao, escala_tela)
+
+# --------------------------------------------------------------------------------------------------------------------
+# --- Cena do Tema Seamless (montanhas no inverno, arte do PWL) ---
+# --------------------------------------------------------------------------------------------------------------------
+
+class CenaSeamless:
+
+    """
+    Montanhas e pinheiros no inverno, montados com as camadas originais do artista
+    -> Parte fixa: céu, montanhas e duas fileiras de pinheiros
+    -> Parte animada: nuvens bem lentas, névoa passando entre as fileiras de pinheiros e neve caindo
+    """
+
+    LARGURA = 1920             # Largura da arte, em pixels
+    LINHA_PINHEIROS = 682      # Altura (na arte) onde começam os pinheiros da frente
+
+    # Camadas: (arquivo, altura na arte onde ela começa)
+    CAMADAS = {
+        "nuvens":    ("seamless_nuvens.png", 438),
+        "montanhas": ("seamless_montanhas.png", 394),
+        "longe":     ("seamless_pinheiros_longe.png", 612),
+        "perto":     ("seamless_pinheiros_perto.png", 682)
+    }
+
+    def __init__(self):
+        sorteio = random.Random(12)  # Semente fixa: a neve e a névoa começam sempre nos mesmos lugares
+        self.tempo = 0
+        self.tamanho = None          # (largura, altura, escala da tela) para o qual as camadas foram preparadas
+        self.nuvem_x = 0.0           # Quanto as nuvens já andaram (fração da largura da arte)
+
+        # Flocos de neve em 3 distâncias: os de longe são pequenos e lentos, os de perto são maiores e mais rápidos
+        self.flocos = []
+        for distancia, quantidade in ((0, 46), (1, 30), (2, 14)):
+            for _ in range(quantidade):
+                self.flocos.append({
+                    "x": sorteio.random(), "y": sorteio.random(),
+                    "raio": (0.9, 1.5, 2.4)[distancia] * sorteio.uniform(0.85, 1.2),
+                    "velocidade": (0.0011, 0.0017, 0.0025)[distancia] * sorteio.uniform(0.85, 1.15),
+                    "opacidade": (0.65, 0.80, 0.95)[distancia],
+                    "fase": sorteio.uniform(0, 6.28), "ritmo": sorteio.uniform(0.012, 0.028)
+                })
+
+        # Névoa: cada faixa tem posição, altura (em relação à linha dos pinheiros), tamanho, velocidade e camada
+        self.nevoas = [
+            {"x": 0.05, "altura": -0.05, "largura": 0.75, "velocidade": 0.00016, "atras_de": "longe"},
+            {"x": 0.70, "altura": -0.02, "largura": 0.60, "velocidade": 0.00022, "atras_de": "longe"},
+            {"x": 0.35, "altura": 0.03, "largura": 0.85, "velocidade": 0.00030, "atras_de": "perto"},
+            {"x": 1.00, "altura": 0.05, "largura": 0.65, "velocidade": 0.00024, "atras_de": "perto"}
+        ]
+
+    def _preparar(self, w, h, escala_tela):
+
+        # Amplia ou reduz as camadas, só quando a janela muda de tamanho
+        # Os pinheiros da frente ficam sempre a 85% da altura da janela, para as montanhas aparecerem abaixo dos cards
+        self.escala = max(w / self.LARGURA, h * 0.00082)
+        self.x0 = (w - self.LARGURA * self.escala) / 2
+        self.y0 = h * 0.85 - self.LINHA_PINHEIROS * self.escala
+        self.camadas = {}
+        
+        for nome, (arquivo, _) in self.CAMADAS.items():
+            if arquivo not in FOTOS_ABERTAS:
+                FOTOS_ABERTAS[arquivo] = QImage(os.path.join(caminho_icons, arquivo)).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+            imagem = FOTOS_ABERTAS[arquivo]
+            
+            if imagem.isNull():
+                self.camadas[nome] = QPixmap()    # Se o arquivo faltar, essa camada fica invisível
+                continue
+            self.camadas[nome] = QPixmap.fromImage(imagem.scaled(
+                round(imagem.width() * self.escala * escala_tela), round(imagem.height() * self.escala * escala_tela),
+                Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+            ))
+
+        # Céu: azul-gelo no alto (para a neve aparecer), chegando na cor original da arte perto das montanhas
+        self.ceu = QPixmap(math.ceil(w * escala_tela), math.ceil(h * escala_tela))
+        p = QPainter(self.ceu)
+        grad = QLinearGradient(0, 0, 0, self.ceu.height())
+        grad.setColorAt(0.0, QColor("#B4C9D9"))
+        grad.setColorAt(0.70, QColor("#EEF1F4"))
+        p.fillRect(self.ceu.rect(), grad)
+        p.end()
+
+        # Névoa: uma mancha oval bem suave para cada faixa, desenhada uma vez e só colada depois
+        for nevoa in self.nevoas:
+            largura, altura = nevoa["largura"] * w, h * 0.17
+            mancha = QPixmap(math.ceil(largura * escala_tela), math.ceil(altura * escala_tela))
+            mancha.fill(Qt.GlobalColor.transparent)
+            p = QPainter(mancha)
+            p.scale(mancha.width() / 200, mancha.height() / 200)    # Estica o círculo até virar uma faixa
+            brilho = QRadialGradient(100, 100, 100)
+            brilho.setColorAt(0.0, QColor(238, 243, 247, 175))
+            brilho.setColorAt(0.5, QColor(238, 243, 247, 80))
+            brilho.setColorAt(1.0, QColor(238, 243, 247, 0))
+            p.fillRect(QRectF(0, 0, 200, 200), brilho)
+            p.end()
+            nevoa["imagem"] = mancha
+        self.tamanho = (w, h, escala_tela)
+
+    def avancar(self):
+
+        # Um passo da animação (chamado ~25 vezes por segundo)
+        self.tempo += 1
+        self.nuvem_x = (self.nuvem_x + 0.00006) % 1.0
+        for nevoa in self.nevoas:
+            nevoa["x"] += nevoa["velocidade"]
+            if nevoa["x"] > 1.0:
+                nevoa["x"] = -nevoa["largura"]    # Saiu pela direita então volta pela esquerda
+        vento = math.sin(self.tempo * 0.004) * 0.0004    # Brisa que vai e volta
+        for floco in self.flocos:
+            floco["fase"] += floco["ritmo"]
+            floco["y"] += floco["velocidade"]
+            floco["x"] = (floco["x"] + vento + math.sin(floco["fase"]) * 0.0005) % 1.0
+            if floco["y"] > 1.02:
+                floco["y"] = -0.02
+                floco["x"] = random.random()
+
+    def _colar_camada(self, painter, nome, w, deslocamento=0.0):
+
+        # Cola uma camada, repetindo para os lados se precisar (as pontas da arte se encaixam)
+        imagem = self.camadas[nome]
+        if imagem.isNull():
+            return
+        largura = imagem.width() / self.tamanho[2]
+        x = self.x0 - deslocamento * largura
+        while x > 0:
+            x -= largura
+        while x < w:
+            colar_imagem(painter, x, self.y0 + self.CAMADAS[nome][1] * self.escala, imagem, self.tamanho[2])
+            x += largura
+
+    def desenhar(self, painter, w, h):
+        escala_tela = painter.device().devicePixelRatio()
+        
+        if self.tamanho != (w, h, escala_tela):
+            self._preparar(w, h, escala_tela)
+        colar_imagem(painter, 0, 0, self.ceu, escala_tela)
+
+        # De trás para a frente: nuvens, montanhas, névoa, pinheiros de longe, névoa e pinheiros de perto
+        self._colar_camada(painter, "nuvens", w, -self.nuvem_x)
+        self._colar_camada(painter, "montanhas", w)
+        
+        for nome in ("longe", "perto"):
+            for nevoa in self.nevoas:
+                if nevoa["atras_de"] == nome:
+                    y = h * (0.85 + nevoa["altura"]) - h * 0.085    # 0.085 = metade da altura da faixa
+                    colar_imagem(painter, nevoa["x"] * w, y, nevoa["imagem"], escala_tela)
+            self._colar_camada(painter, nome, w)
+
+        # Neve
+        painter.setPen(Qt.PenStyle.NoPen)
+        ampliacao = max(1.0, min(w / 1000, 1.6))    # Flocos um pouco maiores em janelas grandes
+        for floco in self.flocos:
+            painter.setBrush(QColor(255, 255, 255, int(255 * floco["opacidade"])))
+            r = floco["raio"] * ampliacao
+            painter.drawEllipse(QPointF(floco["x"] * w, floco["y"] * h), r, r)
+
 # Cena de cada tema de vidro (usada no fundo da janela principal e dos diálogos)
-CENAS_TEMATICAS = {"Star Hunter": CenaStarHunter, "Komoki": CenaKomoki, "Time Moves Slow": CenaTimeMovesSlow}
+CENAS_TEMATICAS = {
+    "Star Hunter": CenaStarHunter, "Komoki": CenaKomoki, "Time Moves Slow": CenaTimeMovesSlow,
+    "Forever Morning": CenaForeverMorning, "Seamless": CenaSeamless
+}
 
 def pintar_fundo_cena(janela):
 
@@ -1220,10 +1201,10 @@ def pintar_fundo_cena(janela):
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     janela._cenas[estado.tema_atual].desenhar(painter, janela.width(), janela.height())
 
-    # Véu escuro leve: nos diálogos, títulos e instruções ficam direto sobre a cena (sem card), e o véu garante a leitura
-    # Cada tema pode pedir um véu mais forte com "veu_dialogo", sem essa chave, usa o padrão 60
-    opacidade_veu = VIDRO_TEMAS[estado.tema_atual].get("veu_dialogo", 60)
-    painter.fillRect(janela.rect(), QColor(0, 0, 0, opacidade_veu))
+    # Véu leve: nos diálogos, títulos e instruções ficam direto sobre a cena (sem card), e o véu garante a leitura
+    # Cada tema pode pedir um véu mais forte com "veu_dialogo" (o padrão é 60) e outra cor com "cor_veu" (o padrão é preto)
+    vidro = VIDRO_TEMAS[estado.tema_atual]
+    painter.fillRect(janela.rect(), QColor(*vidro.get("cor_veu", (0, 0, 0)), vidro.get("veu_dialogo", 60)))
     painter.end()
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -1236,9 +1217,11 @@ class WidgetFundoCrimson(QWidget):
     - 'Frutiger Aero': desenha gradiente celeste límpido, feixe solar e bolhas vítreas flutuantes
     - 'Platinum Disc': desenha uma superfície metálica de platina escovada com disco de sulcos concêntricos
       e reflexo anisotrópico em rotação contínua (estética vinil/CD de platina e cromo polido)
-    - 'Star Hunter': desenha o espaço profundo com nebulosas, estrelas cintilando e estrelas cadentes
-    - 'Komoki': desenha uma floresta antiga com raios de sol, folhas caindo, luzinhas e água
-    - 'Time Moves Slow': desenha um pôr do sol no interior em pixel art, com animações bem lentas
+    - 'Star Hunter': mostra uma foto do espaço com estrelas cintilando e estrelas cadentes
+    - 'Komoki': mostra uma floresta em pixel art com raios de sol, folhas caindo e luzinhas
+    - 'Time Moves Slow': mostra um pôr do sol na cidade em pixel art, com animações bem lentas
+    - 'Forever Morning': mostra uma manhã no campo em pixel art, com nuvens passando e cometas cintilando
+    - 'Seamless': mostra montanhas e pinheiros no inverno, com névoa passando e neve caindo
     - Outros temas: preenchimento estático suave poupando 100% de CPU
     """
 
