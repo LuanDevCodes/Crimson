@@ -22,8 +22,11 @@ install_data(
   install_dir: get_option('datadir') / 'icons/hicolor/512x512/apps',
 )
 
-# Licença dos ícones da interface (Material Symbols, Apache-2.0), instalada na pasta padrão de licenças do app
+# Licença do Crimson, créditos das imagens dos temas e licença dos ícones (Material Symbols, Apache-2.0),
+# instalados na pasta padrão de licenças do app
 install_data(
+  '../LICENSE',
+  '../THIRD_PARTY_NOTICES.md',
   '../licenses/Material-Symbols-Apache-2.0.txt',
   install_dir: get_option('datadir') / 'licenses' / app_id,
 )

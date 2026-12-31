@@ -40,6 +40,14 @@ os.makedirs(lib_dir, exist_ok=True)
 os.makedirs(config_dir, exist_ok=True)
 os.makedirs(temp_dir, exist_ok=True)
 
+# --- Proteção dos Links ---
+def esconder_links(texto):
+
+    # Troca os links por '<link>', pois eles podem ter dados pessoais, senhas ou tokens de acesso
+    # O yt-dlp também usa o fim do link como nome do vídeo (ex: "[generic] video?token=abc: ..."), então as palavras
+    # com '?', '&' ou '@' no meio também são trocadas
+    return re.sub(r'https?://\S+|\S*[?&@]\S+', '<link>', texto, flags=re.IGNORECASE)
+
 # --- Função de Registro de Erros ---
 def registrar_erro(contexto, erro):
 
@@ -52,13 +60,25 @@ def registrar_erro(contexto, erro):
         if os.path.exists(errors_file) and os.path.getsize(errors_file) > 1024 * 1024:
             os.replace(errors_file, errors_file + ".old")
 
-        # Troca os links por '<link>': eles podem ter dados pessoais ou tokens de acesso
-        texto_erro = re.sub(r'https?://\S+', '<link>', repr(erro))
+        texto_erro = esconder_links(repr(erro))
+
+        # Troca a pasta pessoal por '~', para o nome do usuário não aparecer (o repr dobra as barras do Windows)
+        texto_erro = texto_erro.replace(repr(os.path.expanduser('~'))[1:-1], '~')
 
         carimbo = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with open(errors_file, 'a', encoding='utf-8') as f:
             f.write(f"[{carimbo}] [{contexto}] {texto_erro}\n")
     except Exception:
+        pass
+
+# --- Mensagens do Terminal ---
+def escrever_terminal(texto):
+
+    # Mostra uma mensagem no terminal sem expor links, que podem ter dados pessoais ou tokens de acesso
+    # Se o terminal não existir mais ou não aceitar algum caractere, ignora: isso nunca pode interromper um download
+    try:
+        print(esconder_links(str(texto)))
+    except (OSError, ValueError):
         pass
 
 # --- Funções de Leitura e Escrita do JSON ---
@@ -68,7 +88,7 @@ def carregar_configuracoes():
 
     if os.path.exists(config_file):
         try:
-            with open(config_file, 'r', encoding='utf-8') as f:
+            with open(config_file, 'r', encoding='utf-8-sig') as f:  # O '-sig' aceita o arquivo salvo pelo Bloco de Notas
                 dados = json.load(f)
             if isinstance(dados, dict):
                 return dados
@@ -83,9 +103,11 @@ def salvar_configuracoes(idioma, tema, desativar_anim=False, baixar_playlist=Fal
                          qualidade_audio="livre", qualidade_video="livre", pasta_padrao=""):
     # Gravação segura, escreve primeiro num arquivo temporário e só depois troca pelo verdadeiro (os.replace)
     # Se o PC desligar no meio da gravação, o config.json antigo continua inteiro, em vez de ficar pela metade
-    arquivo_temporario = config_file + ".tmp"
+    # O realpath encontra o arquivo verdadeiro quando o config.json é um atalho (link simbólico), sem apagar o atalho
+    arquivo_verdadeiro = os.path.realpath(config_file)
+    arquivo_temporario = arquivo_verdadeiro + ".tmp"
     try:
-        os.makedirs(config_dir, exist_ok=True)
+        os.makedirs(os.path.dirname(arquivo_verdadeiro), exist_ok=True)
         with open(arquivo_temporario, 'w', encoding='utf-8') as f:
             json.dump(
                 {
@@ -100,7 +122,12 @@ def salvar_configuracoes(idioma, tema, desativar_anim=False, baixar_playlist=Fal
                 f,
                 indent=4
             )
-        os.replace(arquivo_temporario, config_file)
+            f.flush()
+            try:
+                os.fsync(f.fileno())  # Espera o disco gravar de verdade antes de trocar os arquivos
+            except OSError:
+                pass  # Alguns discos de rede não aceitam esse pedido, e o arquivo é salvo mesmo assim
+        os.replace(arquivo_temporario, arquivo_verdadeiro)
         return True
     except Exception as erro_salvar:
         registrar_erro("salvar_configuracoes", erro_salvar)

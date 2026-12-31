@@ -5,8 +5,8 @@
 
 <p align="center">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/Licença-GPLv3-blue" alt="Licença: GPLv3"></a>
-  <img src="https://img.shields.io/badge/Versão-v4.5.0-brightgreen" alt="Versão: v4.5.0">
-  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Versão-v5.0.0-brightgreen" alt="Versão: v5.0.0">
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/Interface-PySide6%20(Qt6)-41CD52?logo=qt&logoColor=white" alt="PySide6 Qt6">
   <img src="https://img.shields.io/badge/Motor-yt--dlp%20%7C%20FFmpeg-E50914" alt="Motor: yt-dlp & FFmpeg">
   <img src="https://img.shields.io/badge/Plataformas-Windows%20%7C%20Linux-8A63D2" alt="Plataformas">
@@ -21,7 +21,7 @@ O Crimson é uma aplicação desenvolvida em Python com uma interface gráfica m
 
 ## ❏ Interface Visual
 
-### → Release 4.5.0 (Atual)
+### → Release 5.0.0 (Atual)
 <div align="center">
   <p><b>Visão Geral da Nova Interface (Tema Frutiger Aero - PySide6)</b></p>
   <img src="../Screenshots/Crimson_main_window.png" alt="Janela Principal do Crimson" width="85%">
@@ -59,55 +59,43 @@ O Crimson é uma aplicação desenvolvida em Python com uma interface gráfica m
 - **Threading**: Módulo responsável por criar rotinas em segundo plano, evitando o congelamento da interface gráfica durante o processo de download.
 - **json & os & platform**: Orquestradas em conjunto para lidar com a pasta oficial de configurações do usuário (adaptada por sistema operacional) e salvar o estado da aplicação via memória persistente.
 - **urllib.request & zipfile**: Usados para orquestrar o motor modular com streaming em blocos e timeout de segurança, agindo como ponte de download direto com a última versão oficial (release) do `yt-dlp`, aplicada na próxima abertura do app.
-- **subprocess & re**: Utilizados para operar ferramentas (como limpar processos fantasmas) e tratar os dados de progresso e velocidade com expressões regulares pré-compiladas.
+- **re**: Utilizado para tratar os dados de progresso e velocidade com expressões regulares pré-compiladas.
 - **webbrowser**: Módulo nativo do Python usado para transformar os links dos repositórios no Painel de Créditos em botões clicáveis de redirecionamento.
-- **Pillow (PIL)**: Manipulação avançada de canais RGBA com cache inteligente em memória RAM para desempenho instantâneo.
 - **Deno**: Runtime de JavaScript recomendado pelo `yt-dlp`, incluído nos executáveis do Windows e do Linux e usado quando uma página exige JavaScript.
 
 ## § Funcionalidades
-- **Download Flexível e Descomplicado**: Escolha entre baixar apenas áudio ou vídeo (com as qualidades mescladas perfeitamente) através de dropdowns visuais (`mp3`, `mp4`, `mkv`, `webm`, etc).
-- **Processamento Assíncrono (Zero-Freeze)**: As operações de download pesado e gravação de arquivos não disputam espaço com a renderização visual. Tudo ocorre em *threads* separadas, com a barra de progresso, velocidade e ETA atualizando de forma lisa e constante na thread principal.
-- **Download reformulado**: Implementação de uma divisão inteligente de rede. O sistema divide a requisição da mídia em blocos (`http_chunk_size`) com 5 conexões simultâneas, garantindo estabilidade e alto desempenho nas taxas de transferência.
-- **Blindagem do Auto-Update Silencioso**: Na inicialização, o Crimson confere se existe uma versão oficial mais nova do motor `yt-dlp` e, só nesse caso, baixa em segundo plano, validando a integridade do arquivo ZIP (com proteção contra *path traversal*) e com timeout para conexões lentas ou offline. O motor novo passa a valer na próxima abertura (no Flatpak, as atualizações vêm do Flathub).
-- **Arquivamento Sequencial (Fila de Downloads)**: Cole até 50 links separados por ponto e vírgula; eles são validados, conferidos numa lista com rolagem e baixados um após o outro, com um resumo final dos links que falharam. Uma fila cancelada recomeça de onde parou.
-- **Escolha de Qualidade**: Escolha a qualidade do áudio (Melhor, 320, 192 ou 128 kbps) e a resolução máxima do vídeo (Melhor, de 2160p até 360p) a cada download, ou fixe uma qualidade na aba Avançado das configurações.
-- **Playlists e Pasta Padrão**: Download opcional de playlists inteiras e uma pasta de destino padrão que dispensa a janela "Salvar como", usando o título da mídia como nome do arquivo.
-- **Proteção Contra Disco Cheio**: Quando o disco enche, o download é pausado em vez de falhar, e pode ser retomado depois de liberar espaço.
-- **Ritmo de Download**: Playlists e a fila do Arquivamento Sequencial deixam intervalos curtos e aleatórios entre os downloads, e conexões que caem são tentadas de novo até 10 vezes, com esperas crescentes, continuando de onde o download parou. Os botões Pausar e Cancelar continuam funcionando durante esses intervalos.
-- **Entrega Segura do Arquivo**: Se o arquivo pronto não puder ir para a pasta escolhida (por exemplo, um arquivo com o mesmo nome aberto em outro programa), ele é mantido e a mudança pode ser tentada de novo sem baixar outra vez.
-- **Mensagens de Erro Amigáveis**: Quando um download falha, o Crimson mostra uma explicação curta e traduzida (link não suportado, conteúdo privado ou removido, login exigido, bloqueio por região, proteção contra cópia (DRM), bloqueio temporário do site, qualidade ou formato indisponível, falha na conversão, problema de conexão, transmissão ao vivo que ainda não começou ou falta de permissão para gravar na pasta) no lugar da mensagem técnica, que fica guardada apenas no registro de erros.
-- **Conversão por Fator Externo (FFmpeg)**: O motor de extração puxa nativamente os vídeos na melhor qualidade, mas geralmente separadamente da faixa de áudio de alta resolução. O Crimson aciona o FFmpeg de maneira integrada para mesclar essas duas camadas ou convertê-las para formatos específicos.
-- **Identidade Visual e 9 Temas Dinâmicos**: O aplicativo suporta variações completas de tema com paletas harmoniosas: `Frutiger Aero` (tema principal com bolhas animadas e vidro Aqua 3D), `Dark` (escuro moderno), `Egg` (creme aconchegante), `Matcha` (verde suave), `Savage` (vermelho vivo e carmesim puro), `Platinum Disc` (cinza titânio metálico) e três temas animados de vidro: `Star Hunter` (espaço profundo), `Komoki` (floresta antiga com água) e `Time Moves Slow` (interior em pixel art ao pôr do sol), além de contar com um interruptor (switch) dedicado para desativar animações quando desejado.
-- **Eficiência Extrema para Computadores Modestos**:
-  - *Cache em RAM de Ícones*: O disco só é lido uma única vez; acessos subsequentes ocorrem em microssegundos direto da memória.
-  - *Throttling de Progresso (~16 FPS / 60ms)*: Reduz em ~85% a sobrecarga de repaints na thread de interface durante conexões velozes.
-  - *Animações Leves*: Os temas animados desenham as partes mais pesadas uma única vez ou em tamanho reduzido, e continuam lisos enquanto um download acontece.
-- **Persistência de Dados e Roteamento Seguro**: O aplicativo memoriza as preferências do usuário salvando um `.json` seguro na pasta de configurações do sistema. No Windows usa `%LOCALAPPDATA%`, no Linux segue o padrão XDG (`~/.local/share/Crimson`).
-- **Janela Centralizada no Monitor Principal**: A posição de abertura da janela é calculada matematicamente com base nas dimensões reais da tela, garantindo centralização mesmo em setups multi-monitor.
-- **Gestão de Processos**: Um botão nativo no painel de configurações capaz de "varrer" e finalizar processos órfãos em segundo plano (como threads residuais do FFmpeg), adaptado por sistema operacional (`taskkill` no Windows, `pkill` no Linux).
-- **Controle de Instâncias (Anti-Spam)**: As janelas do sistema (como as Plataformas e Configurações) possuem um bloqueio inteligente e modal que impede a abertura simultânea de dezenas de abas ao clicar repetidas vezes.
-- **Menu de Contexto Intuitivo**: Interaja com a barra de pesquisa usando o botão direito do mouse para *Colar* links ou *Apagar* seleções de texto de forma rápida.
+- **Vários formatos**: Áudio em `mp3`, `m4a`, `aac`, `opus`, `ogg`, `flac`, `alac`, `wav` e `aiff`. Vídeo em `mp4`, `mkv`, `webm`, `mov` e `gif` (os primeiros 15 segundos).
+- **Qualidade à sua escolha**: De 48 a 320 kbps no áudio e de 144p a 4320p no vídeo. Se o tamanho do vídeo não existir, o Crimson entrega o mais próximo e avisa você.
+- **Playlists e fila**: Baixe playlists inteiras ou enfileire até 50 links com o Arquivamento Sequencial.
+- **Pausar e continuar**: Se a internet cair durante um download único, ou se o disco encher, ele é pausado, e não perdido.
+- **Vídeos rápidos**: O FFmpeg junta imagem e som em segundos, sem recodificar, mantendo a qualidade original.
+- **Pasta padrão**: Escolha uma vez onde salvar, e os arquivos vão direto para lá com o título da mídia.
+- **12 temas**: Do Frutiger Aero a temas animados feitos com imagens reais e obras de artistas. As animações podem ser desligadas.
+- **Erros fáceis de entender**: Uma explicação curta e no seu idioma, em vez de mensagens técnicas.
+- **Motor sempre atualizado**: O `yt-dlp` se atualiza sozinho em segundo plano, e cada arquivo é verificado antes do uso (no Flatpak, as atualizações vêm do Flathub).
+- **Leve**: A janela continua respondendo durante os downloads, e as animações param quando ela é minimizada.
 
-## ಄ Idiomas Suportados (58 Idiomas Nativos)
+## ಄ Idiomas Suportados (63 Idiomas Nativos)
 
-Os 58 idiomas estão totalmente traduzidos, e o menu do aplicativo mostra cada um pelo seu nome nativo. Árabe, persa e urdu usam a tela espelhada, da direita para a esquerda.
+Os 63 idiomas estão totalmente traduzidos, e o menu do aplicativo mostra cada um pelo seu nome nativo (alguns ficam escondidos se o seu sistema não tiver fonte para eles). Árabe, persa e urdu usam a tela espelhada, da direita para a esquerda.
 
 <table>
-  <tr><td>አማርኛ (Amárico)</td><td>&lrm;العربية (Árabe)</td><td>Bamanankan (Bambara)</td><td>বাংলা (Bengali)</td></tr>
-  <tr><td>Български (Búlgaro)</td><td>Català (Catalão)</td><td>中文 (Mandarim Simplificado)</td><td>Hrvatski (Croata)</td></tr>
-  <tr><td>Čeština (Tcheco)</td><td>Dansk (Dinamarquês)</td><td>Nederlands (Holandês)</td><td>English (Inglês)</td></tr>
-  <tr><td>Eesti (Estoniano)</td><td>Filipino / Tagalog</td><td>Suomi (Finlandês)</td><td>Français (Francês)</td></tr>
-  <tr><td>Deutsch (Alemão)</td><td>Ελληνικά (Grego)</td><td>ગુજરાતી (Guzerate)</td><td>Harshen Hausa (Hauçá)</td></tr>
-  <tr><td>हिन्दी (Hindi)</td><td>Magyar (Húngaro)</td><td>Bahasa Indonesia</td><td>Italiano</td></tr>
-  <tr><td>日本語 (Japonês)</td><td>ಕನ್ನಡ (Canarês)</td><td>한국어 (Coreano)</td><td>Latina (Latim)</td></tr>
-  <tr><td>Latviešu (Letão)</td><td>Lietuvių (Lituano)</td><td>Bahasa Melayu (Malaio)</td><td>മലയാളം (Malaiala)</td></tr>
-  <tr><td>मराठी (Marati)</td><td>नेपाली (Nepalês)</td><td>Norsk (Norueguês)</td><td>&lrm;فارسی (Persa)</td></tr>
-  <tr><td>Polski (Polonês)</td><td>Português (Brasil)</td><td>ਪੰਜਾਬੀ (Punjabi)</td><td>Runasimi (Quíchua)</td></tr>
-  <tr><td>Română (Romeno)</td><td>Русский (Russo)</td><td>Српски (Sérvio)</td><td>Slovenčina (Eslovaco)</td></tr>
-  <tr><td>Español (Espanhol)</td><td>Kiswahili (Suaíli)</td><td>Svenska (Sueco)</td><td>தமிழ் (Tâmil)</td></tr>
-  <tr><td>తెలుగు (Telugu)</td><td>ไทย (Tailandês)</td><td>繁體中文 (Chinês Tradicional)</td><td>Türkçe (Turco)</td></tr>
-  <tr><td>Українська (Ucraniano)</td><td>&lrm;اردو (Urdu)</td><td>Oʻzbekcha (Uzbeque)</td><td>Tiếng Việt (Vietnamita)</td></tr>
-  <tr><td>Yorùbá (Iorubá)</td><td>isiZulu (Zulu)</td></tr>
+  <tr><td>አማርኛ (Amárico)</td><td>&lrm;العربية (Árabe)</td><td>Azərbaycanca (Azerbaijano)</td><td>Bamanankan (Bambara)</td></tr>
+  <tr><td>বাংলা (Bengali)</td><td>Български (Búlgaro)</td><td>Català (Catalão)</td><td>中文 (Mandarim Simplificado)</td></tr>
+  <tr><td>Hrvatski (Croata)</td><td>Čeština (Tcheco)</td><td>Dansk (Dinamarquês)</td><td>Nederlands (Holandês)</td></tr>
+  <tr><td>English (Inglês)</td><td>Eesti (Estoniano)</td><td>Filipino / Tagalog</td><td>Suomi (Finlandês)</td></tr>
+  <tr><td>Français (Francês)</td><td>Deutsch (Alemão)</td><td>Ελληνικά (Grego)</td><td>ગુજરાતી (Guzerate)</td></tr>
+  <tr><td>Kreyòl ayisyen (haitiano)</td><td>Harshen Hausa (Hauçá)</td><td>हिन्दी (Hindi)</td><td>Magyar (Húngaro)</td></tr>
+  <tr><td>Igbo</td><td>Bahasa Indonesia</td><td>Italiano</td><td>日本語 (Japonês)</td></tr>
+  <tr><td>ಕನ್ನಡ (Canarês)</td><td>Қазақша (Cazaque)</td><td>ខ្មែរ (Khmer)</td><td>한국어 (Coreano)</td></tr>
+  <tr><td>Latina (Latim)</td><td>Latviešu (Letão)</td><td>Lietuvių (Lituano)</td><td>Bahasa Melayu (Malaio)</td></tr>
+  <tr><td>മലയാളം (Malaiala)</td><td>मराठी (Marati)</td><td>नेपाली (Nepalês)</td><td>Norsk (Norueguês)</td></tr>
+  <tr><td>&lrm;فارسی (Persa)</td><td>Polski (Polonês)</td><td>Português (Brasil)</td><td>ਪੰਜਾਬੀ (Punjabi)</td></tr>
+  <tr><td>Runasimi (Quíchua)</td><td>Română (Romeno)</td><td>Русский (Russo)</td><td>Српски (Sérvio)</td></tr>
+  <tr><td>Slovenčina (Eslovaco)</td><td>Español (Espanhol)</td><td>Kiswahili (Suaíli)</td><td>Svenska (Sueco)</td></tr>
+  <tr><td>தமிழ் (Tâmil)</td><td>తెలుగు (Telugu)</td><td>ไทย (Tailandês)</td><td>繁體中文 (Chinês Tradicional)</td></tr>
+  <tr><td>Türkçe (Turco)</td><td>Українська (Ucraniano)</td><td>&lrm;اردو (Urdu)</td><td>Oʻzbekcha (Uzbeque)</td></tr>
+  <tr><td>Tiếng Việt (Vietnamita)</td><td>Yorùbá (Iorubá)</td><td>isiZulu (Zulu)</td></tr>
 </table>
 
 Revisões de tradução feitas por falantes nativos são muito bem-vindas: se encontrar um termo que soe estranho no seu idioma, abra uma issue.
@@ -145,7 +133,7 @@ O Crimson não confia na instalação global das dependências no computador do 
 
 1. **Instale as Bibliotecas**: Instale as bibliotecas com `pip install -r Requirements/requirements_windows.txt`.
 2. **Setup do FFmpeg**: Crie uma pasta chamada `ffmpeg` na raiz deste projeto (a mesma pasta onde ficam o `meson.build` e a pasta `crimson/`).
-3. Baixe os binários de execução do FFmpeg (.exe) e aloque-os dentro dessa pasta (ffmpeg.exe, ffplay.exe e ffprobe.exe):
+3. Baixe os binários de execução do FFmpeg (.exe) e aloque-os dentro dessa pasta (ffmpeg.exe e ffprobe.exe):
 **[ » Acessar Repositório do FFmpeg Builds ](https://github.com/BtbN/FFmpeg-Builds/releases)**
 
 4. Ao rodar o código pela IDE, o Python irá ler o caminho relativo dessa pasta de forma inteligente e injetar temporariamente nas Variáveis de Ambiente (`os.environ["PATH"]`).
@@ -159,9 +147,9 @@ No Linux, o FFmpeg é instalado pelo sistema, não sendo necessária pasta local
 O Crimson passou por otimizações no seu núcleo para resolver gargalos de instabilidade de rede, uso excessivo de CPU e bibliotecas estáticas desatualizadas:
 - **Compatibilidade Adaptativa de Fluxos**: Com perfis de extração atualizados, o Crimson seleciona automaticamente fluxos de áudio e vídeo de alta definição (1080p e 4K) compatíveis com mesclagem direta via FFmpeg.
 - **Uso reduzido de CPU e GPU**: Adoção de PySide6 (Qt6) com renderização nativa Fusion, cache de ícones em RAM, throttling na barra de progresso e pausa automática de animações quando minimizado, economizando cerca de 85% de ciclos da CPU gráfica.
-- **Injeção Modular de Motor de Download**: O Crimson baixa e valida a integridade do código-fonte do motor em uma pasta de validação (staging) antes de injetá-lo no caminho de busca do Python (`sys.path.insert`).
+- **Injeção Modular de Motor de Download**: O Crimson baixa o pacote do motor no PyPI (no máximo uma vez por dia) e valida o SHA-256 e a estrutura dele em uma pasta de validação (staging) antes de injetá-lo no caminho de busca do Python (`sys.path.insert`).
 
-## • Arquitetura de Compilação (O Teste de "Releases")
+## • Arquitetura de Compilação
 O Crimson nasce não só como uma utilidade do dia a dia, mas também com o papel de ser um **projeto de homologação para o sistema de "Releases" do GitHub**.
 
 A arquitetura final do projeto tem como objetivo compilar (via **PyInstaller**) tanto as lógicas do Python quanto os binários do `FFmpeg` na construção de um único artefato autossuficiente. No Windows, esse artefato é um `.exe` portátil; no Linux, um binário ELF compilado. Esse pacote encapsulado será testado nas publicações de Release do GitHub, servindo como modelo para que qualquer pessoa consiga baixar o software de forma limpa e no melhor conceito "Plug and Play".
@@ -176,7 +164,7 @@ Desde a V.4.0.0, o Crimson é um pacote Python modular (`crimson/`) com sistema 
 | `crimson/dialogos.py` | Janelas de Configurações/Sobre e de Plataformas Suportadas |
 | `crimson/widgets.py` | Widgets personalizados (dropdown, barra de progresso, interruptor e fundo animado) |
 | `crimson/motor.py` | Motor de download (yt-dlp e FFmpeg), mecanismo de pausa e limpeza de processos |
-| `crimson/idiomas.py` / `crimson/temas.py` | As 58 traduções e os 9 temas visuais |
+| `crimson/idiomas.py` / `crimson/temas.py` | As 63 traduções e os 12 temas visuais |
 | `crimson/config.py` / `crimson/estado.py` | Configurações salvas, caminhos e estado compartilhado |
 | `crimson/icones.py` | Carregamento e recoloração dos ícones |
 | `data/` | Atalho (`.desktop`) e metadados AppStream para Linux |
@@ -214,7 +202,7 @@ O projeto **Crimson** é distribuído e licenciado sob os termos da **[GNU Gener
 
 Este software é disponibilizado na esperança de que seja útil, mas SEM QUALQUER GARANTIA; sem mesmo a garantia implícita de COMERCIABILIDADE ou ADEQUAÇÃO A UM DETERMINADO PROPÓSITO. Consulte o arquivo [LICENSE](../LICENSE) para obter mais detalhes.
 
-Para consultar as licenças dos componentes e ferramentas de terceiros (FFmpeg, yt-dlp, PySide6, Pillow, Material Symbols e demais bibliotecas), veja [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+Para consultar as licenças dos componentes e ferramentas de terceiros (FFmpeg, yt-dlp, PySide6, Material Symbols e demais bibliotecas), veja [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ---
 

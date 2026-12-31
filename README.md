@@ -5,8 +5,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue" alt="License: GPLv3"></a>
-  <img src="https://img.shields.io/badge/Release-v4.5.0-brightgreen" alt="Release: v4.5.0">
-  <img src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Release-v5.0.0-brightgreen" alt="Release: v5.0.0">
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/GUI-PySide6%20(Qt6)-41CD52?logo=qt&logoColor=white" alt="PySide6 Qt6">
   <img src="https://img.shields.io/badge/Engine-yt--dlp%20%7C%20FFmpeg-E50914" alt="Engine: yt-dlp & FFmpeg">
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-8A63D2" alt="Platforms">
@@ -23,7 +23,7 @@ The software autonomously manages its underlying extraction engine, performing a
 
 ## ❏ Graphical Interface & Themes
 
-### → Release 4.5.0 (Current)
+### → Release 5.0.0 (Current)
 <div align="center">
   <p><b>Main Window Overview (Frutiger Aero Theme - PySide6)</b></p>
   <img src="Screenshots/Crimson_main_window.png" alt="Crimson Main Window" width="85%">
@@ -61,57 +61,43 @@ The software autonomously manages its underlying extraction engine, performing a
 - **Threading**: Asynchronous task scheduling ensuring a zero-freeze experience, decoupling heavy download pipelines from the graphical event loop.
 - **json & os & platform**: Native system persistence adapting user configuration paths per platform (`%LOCALAPPDATA%` on Windows, XDG on Linux).
 - **urllib.request & zipfile**: Modular updater that fetches the latest official `yt-dlp` release (only when a newer one exists) with streaming chunking and network protection timeouts, applied on the next app launch.
-- **subprocess & re**: Native process supervision (terminating orphaned background tasks) and precompiled regex cleaning for progress parsing.
+- **re**: Precompiled regex cleaning for progress parsing.
 - **webbrowser**: Standard redirection module for repository and credits navigation.
-- **Pillow (PIL)**: High-definition RGBA color processing with in-memory RAM caching for instant response.
 - **Deno**: JavaScript runtime recommended by `yt-dlp`, bundled with the Windows and Linux executables and used when a page requires JavaScript.
 
 ## § Features
-- **Flexible Stream Extraction**: Seamless separation and extraction of audio and video with format multiplexing (`mp3`, `mp4`, `mkv`, `webm`, etc.) via visual dropdown menus.
-- **Asynchronous Architecture (Zero-Freeze)**: Network and disk operations execute on secondary threads, communicating progress, transfer speed, and ETA to the main UI thread via Qt Signals and Slots without stuttering.
-- **Chunked Network Division**: Streams are split into manageable chunks (`http_chunk_size`) utilizing concurrent connection pools to maximize transfer stability.
-- **Protected Auto-Updater**: On startup, Crimson checks whether a newer official release of the extraction engine exists and, only then, downloads it in the background with ZIP integrity checks, path traversal safeguards and network timeouts. The new engine is applied on the next launch (on Flatpak, updates come from Flathub).
-- **Sequential Archiving (Download Queue)**: Paste up to 50 links separated by semicolons; they are validated, confirmed in a scrollable list and downloaded one after another, with a final summary of any link that failed. A cancelled queue resumes from where it stopped.
-- **Quality Selection**: Choose the audio quality (Best, 320, 192 or 128 kbps) and the maximum video resolution (Best, 2160p down to 360p) for each download, or lock a fixed quality in the Advanced settings.
-- **Playlists & Default Folder**: Optional whole-playlist downloads and a default destination folder that skips the "Save as" dialog, naming each file after the media title.
-- **Disk-Full Protection**: When the disk runs out of space, the download is paused instead of failing and can be resumed after freeing some space.
-- **Download Pacing**: Playlists and the Sequential Archiving queue leave short random intervals between downloads, and dropped connections are retried up to 10 times with increasing waits, continuing from where the download stopped. Pause and Cancel keep working during these intervals.
-- **Safe File Delivery**: If a finished file cannot be moved to the chosen folder (for example, a file with the same name is open in another program), it is kept and the move can be retried without downloading again.
-- **Friendly Error Messages**: When a download fails, Crimson shows a short, translated explanation (unsupported link, private or removed content, login required, region-locked, DRM-protected, temporarily blocked by the site, quality or format unavailable, conversion failure, connection problem, live stream not started, or no permission to write to the folder) instead of the technical message, which is kept only in the error log.
-- **Direct Stream Multiplexing (FFmpeg)**: Video and audio channels are merged without re-encoding overhead whenever possible, preserving CPU cycles and completing conversions in seconds.
-- **Visual Identity & 9 Dynamic Themes**: Curated aesthetic options including the signature **Frutiger Aero** (featuring animated bubbles, sky gradients, and glossy Aqua glassmorphism), **Dark**, **Egg**, **Matcha**, **Savage**, and **Platinum Disc**, plus three animated glass themes: **Star Hunter** (deep space), **Komoki** (ancient forest with water) and **Time Moves Slow** (pixel art countryside at sunset), with a built-in animation toggle switch for zero-CPU static mode.
-- **Hardware Optimization for Low-End PCs**:
-  - *In-Memory Icon Cache*: Image assets are read from disk only once; subsequent lookups take microseconds directly from RAM.
-  - *Progress Throttling (~16 FPS / 60ms)*: Eliminates ~85% of redundant UI repaint overhead during high-speed downloads.
-  - *Lightweight Animations*: Animated themes draw their heaviest parts only once or at a reduced size, and stay smooth while a download is running.
-  - *Precompiled Regex*: Regular expressions compiled at launch to conserve CPU cycles per iteration.
-- **Cross-Platform Path Resolution**: User preferences persist in standard system locations (`~/.local/share/Crimson` on Linux, `%LOCALAPPDATA%\Crimson` on Windows). Downloaded files are routed to the user's native OS Downloads folder.
-- **Centered Window Logic**: Window coordinates are calculated against the active primary display geometry, ensuring proper centering across multi-monitor setups.
-- **Process Cleanup Utility**: Built-in control panel action to terminate orphaned background processes (`pkill` on Linux, `taskkill` on Windows).
-- **Modal Instance Guarding**: Sub-dialogs (Platforms and Settings) prevent redundant duplicate windows when repeatedly clicked.
-- **Context Menus**: Right-click actions for quick Paste and Clear operations on the URL input bar.
-- **Customized Scrollbars**: Discreet, slim vertical scrollbars styled to match the active theme across extensive dropdown lists.
+- **Many formats**: Audio in `mp3`, `m4a`, `aac`, `opus`, `ogg`, `flac`, `alac`, `wav` and `aiff`. Video in `mp4`, `mkv`, `webm`, `mov` and `gif` (first 15 seconds).
+- **Your choice of quality**: From 48 to 320 kbps for audio and from 144p to 4320p for video. If a video size is not available, Crimson delivers the closest one and tells you.
+- **Playlists and queue**: Download whole playlists or queue up to 50 links with Sequential Archiving.
+- **Pause and resume**: If the connection drops during a single download, or the disk fills up, it is paused, not lost.
+- **Fast videos**: FFmpeg joins image and sound in seconds, without re-encoding, so the original quality is kept.
+- **Default folder**: Choose once where to save, and files go straight there, named after the media title.
+- **12 themes**: From Frutiger Aero to animated themes made with real images and artwork. Animations can be turned off.
+- **Errors you can understand**: A short explanation in your language instead of technical messages.
+- **Always up-to-date engine**: `yt-dlp` updates itself in the background, and every file is verified before use (on Flatpak, updates come from Flathub).
+- **Lightweight**: The window stays responsive during downloads, and animations stop when it is minimized.
 
-## ಄ Supported Languages (58 Native Languages)
+## ಄ Supported Languages (63 Native Languages)
 
-All 58 languages are fully translated, and the in-app menu shows each one by its native name. Arabic, Persian and Urdu use a right-to-left layout.
+All 63 languages are fully translated, and the in-app menu shows each one by its native name (some languages are hidden if your system has no font for them). Arabic, Persian and Urdu use a right-to-left layout.
 
 <table>
-  <tr><td>አማርኛ (Amharic)</td><td>&lrm;العربية (Arabic)</td><td>Bamanankan (Bambara)</td><td>বাংলা (Bengali)</td></tr>
-  <tr><td>Български (Bulgarian)</td><td>Català (Catalan)</td><td>中文 (Simplified Mandarin)</td><td>Hrvatski (Croatian)</td></tr>
-  <tr><td>Čeština (Czech)</td><td>Dansk (Danish)</td><td>Nederlands (Dutch)</td><td>English</td></tr>
-  <tr><td>Eesti (Estonian)</td><td>Filipino / Tagalog</td><td>Suomi (Finnish)</td><td>Français (French)</td></tr>
-  <tr><td>Deutsch (German)</td><td>Ελληνικά (Greek)</td><td>ગુજરાતી (Gujarati)</td><td>Harshen Hausa (Hausa)</td></tr>
-  <tr><td>हिन्दी (Hindi)</td><td>Magyar (Hungarian)</td><td>Bahasa Indonesia</td><td>Italiano (Italian)</td></tr>
-  <tr><td>日本語 (Japanese)</td><td>ಕನ್ನಡ (Kannada)</td><td>한국어 (Korean)</td><td>Latina (Latin)</td></tr>
-  <tr><td>Latviešu (Latvian)</td><td>Lietuvių (Lithuanian)</td><td>Bahasa Melayu (Malay)</td><td>മലയാളം (Malayalam)</td></tr>
-  <tr><td>मराठी (Marathi)</td><td>नेपाली (Nepali)</td><td>Norsk (Norwegian)</td><td>&lrm;فارسی (Persian)</td></tr>
-  <tr><td>Polski (Polish)</td><td>Português (Brasil)</td><td>ਪੰਜਾਬੀ (Punjabi)</td><td>Runasimi (Quechua)</td></tr>
-  <tr><td>Română (Romanian)</td><td>Русский (Russian)</td><td>Српски (Serbian)</td><td>Slovenčina (Slovak)</td></tr>
-  <tr><td>Español</td><td>Kiswahili (Swahili)</td><td>Svenska (Swedish)</td><td>தமிழ் (Tamil)</td></tr>
-  <tr><td>తెలుగు (Telugu)</td><td>ไทย (Thai)</td><td>繁體中文 (Traditional Chinese)</td><td>Türkçe (Turkish)</td></tr>
-  <tr><td>Українська (Ukrainian)</td><td>&lrm;اردو (Urdu)</td><td>Oʻzbekcha (Uzbek)</td><td>Tiếng Việt (Vietnamese)</td></tr>
-  <tr><td>Yorùbá (Yoruba)</td><td>isiZulu (Zulu)</td></tr>
+  <tr><td>አማርኛ (Amharic)</td><td>&lrm;العربية (Arabic)</td><td>Azərbaycanca (Azerbaijani)</td><td>Bamanankan (Bambara)</td></tr>
+  <tr><td>বাংলা (Bengali)</td><td>Български (Bulgarian)</td><td>Català (Catalan)</td><td>中文 (Simplified Mandarin)</td></tr>
+  <tr><td>Hrvatski (Croatian)</td><td>Čeština (Czech)</td><td>Dansk (Danish)</td><td>Nederlands (Dutch)</td></tr>
+  <tr><td>English</td><td>Eesti (Estonian)</td><td>Filipino / Tagalog</td><td>Suomi (Finnish)</td></tr>
+  <tr><td>Français (French)</td><td>Deutsch (German)</td><td>Ελληνικά (Greek)</td><td>ગુજરાતી (Gujarati)</td></tr>
+  <tr><td>Kreyòl ayisyen (Haitian Creole)</td><td>Harshen Hausa (Hausa)</td><td>हिन्दी (Hindi)</td><td>Magyar (Hungarian)</td></tr>
+  <tr><td>Igbo</td><td>Bahasa Indonesia</td><td>Italiano (Italian)</td><td>日本語 (Japanese)</td></tr>
+  <tr><td>ಕನ್ನಡ (Kannada)</td><td>Қазақша (Kazakh)</td><td>ខ្មែរ (Khmer)</td><td>한국어 (Korean)</td></tr>
+  <tr><td>Latina (Latin)</td><td>Latviešu (Latvian)</td><td>Lietuvių (Lithuanian)</td><td>Bahasa Melayu (Malay)</td></tr>
+  <tr><td>മലയാളം (Malayalam)</td><td>मराठी (Marathi)</td><td>नेपाली (Nepali)</td><td>Norsk (Norwegian)</td></tr>
+  <tr><td>&lrm;فارسی (Persian)</td><td>Polski (Polish)</td><td>Português (Brasil)</td><td>ਪੰਜਾਬੀ (Punjabi)</td></tr>
+  <tr><td>Runasimi (Quechua)</td><td>Română (Romanian)</td><td>Русский (Russian)</td><td>Српски (Serbian)</td></tr>
+  <tr><td>Slovenčina (Slovak)</td><td>Español</td><td>Kiswahili (Swahili)</td><td>Svenska (Swedish)</td></tr>
+  <tr><td>தமிழ் (Tamil)</td><td>తెలుగు (Telugu)</td><td>ไทย (Thai)</td><td>繁體中文 (Traditional Chinese)</td></tr>
+  <tr><td>Türkçe (Turkish)</td><td>Українська (Ukrainian)</td><td>&lrm;اردو (Urdu)</td><td>Oʻzbekcha (Uzbek)</td></tr>
+  <tr><td>Tiếng Việt (Vietnamese)</td><td>Yorùbá (Yoruba)</td><td>isiZulu (Zulu)</td></tr>
 </table>
 
 Translation reviews by native speakers are very welcome: if you find a term that sounds unnatural in your language, please open an issue.
@@ -145,7 +131,7 @@ Crimson automatically detects the host operating system (`platform.system()`) an
 
 ### Windows
 1. **Dependencies**: Install required packages using `pip install -r Requirements/requirements_windows.txt`.
-2. **Local FFmpeg**: Create an `ffmpeg` folder in the project root containing `ffmpeg.exe`, `ffplay.exe`, and `ffprobe.exe`:
+2. **Local FFmpeg**: Create an `ffmpeg` folder in the project root containing `ffmpeg.exe` and `ffprobe.exe`:
 **[ » Access FFmpeg Builds Repository ](https://github.com/BtbN/FFmpeg-Builds/releases)**
 3. The application automatically appends the local `ffmpeg` folder to the runtime `os.environ["PATH"]`.
 4. **Local Deno**: Create a `deno` folder in the project root containing `deno.exe`, extracted from `deno-x86_64-pc-windows-msvc.zip`:
@@ -169,7 +155,7 @@ Crimson automatically detects the host operating system (`platform.system()`) an
 Crimson features core optimizations designed to resolve common bottlenecks such as network instability, high CPU usage, and outdated static libraries:
 - **Adaptive Stream Compatibility**: Using updated extractor profiles, Crimson selects optimal high-definition audio and video streams (1080p and 4K) compatible with native FFmpeg multiplexing.
 - **Reduced CPU & GPU Usage**: Powered by PySide6 (Qt6) with native Fusion rendering, RAM icon caching, progress bar throttling, and automatic animation pausing when minimized, saving ~85% of graphical CPU cycles.
-- **Modular Download Engine Injection**: Crimson fetches the latest `yt-dlp` source archive from GitHub, validates its integrity in a staging directory, and dynamically injects it into Python's runtime module search path (`sys.path.insert`).
+- **Modular Download Engine Injection**: Crimson fetches the latest `yt-dlp` package from PyPI (checked at most once a day), validates its SHA-256 and structure in a staging directory, and dynamically injects it into Python's runtime module search path (`sys.path.insert`).
 
 ## • Build Architecture (Cross-Platform Releases)
 Crimson is structured for clean packaging via **PyInstaller** into standalone release artifacts. On Windows, it generates a portable `.exe` packed in a `.zip`; on Linux, an ELF binary bundled within a `.tar.gz` archive preserving executable permissions. Both packages include `LICENSE`, `THIRD_PARTY_NOTICES.md` and the `licenses/` folder required by the bundled libraries. Build automation scripts are located in `Compile_project/` (`Linux.sh` and `Windows.bat`).
@@ -184,7 +170,7 @@ Since V.4.0.0, Crimson is a modular Python package (`crimson/`) with its own bui
 | `crimson/dialogos.py` | Settings/About and Supported Platforms dialogs |
 | `crimson/widgets.py` | Custom widgets (dropdown, progress bar, switch, animated background) |
 | `crimson/motor.py` | yt-dlp and FFmpeg download engine, pause mechanism and process cleanup |
-| `crimson/idiomas.py` / `crimson/temas.py` | The 58 translations and the 9 visual themes |
+| `crimson/idiomas.py` / `crimson/temas.py` | The 63 translations and the 12 visual themes |
 | `crimson/config.py` / `crimson/estado.py` | Saved settings, paths and shared state |
 | `crimson/icones.py` | Icon loading and theme recoloring |
 | `data/` | Desktop entry and AppStream metadata for Linux |

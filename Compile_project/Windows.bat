@@ -29,6 +29,9 @@ if exist dist (set "MOTIVO=the old dist folder could not be removed, close Crims
 REM FFmpeg must be in ffmpeg\ffmpeg.exe before compiling
 if not exist ffmpeg\ffmpeg.exe (set "MOTIVO=ffmpeg\ffmpeg.exe not found, extract the BtbN win64-gpl build into the ffmpeg folder" & goto :falha)
 
+REM FFprobe comes in the same package, and no download works without it
+if not exist ffmpeg\ffprobe.exe (set "MOTIVO=ffmpeg\ffprobe.exe not found, extract the BtbN win64-gpl build into the ffmpeg folder" & goto :falha)
+
 REM Deno must be in deno\deno.exe before compiling
 if not exist deno\deno.exe (
     echo [!] deno\deno.exe not found. Download deno-x86_64-pc-windows-msvc.zip from
@@ -42,7 +45,7 @@ echo [*] Starting Crimson compilation (this may take one or two minutes)...
 REM --name Crimson: nome do .exe | --paths .: ensina o PyInstaller a achar o pacote 'crimson' | crimson\__main__.py: ponto de entrada
 REM --add-data LICENSE / THIRD_PARTY_NOTICES.md / licenses: the GPL and the bundled libraries require their license texts to travel with the executable
 REM --add-binary deno\deno.exe;deno, the JavaScript runtime goes inside the .exe, in a folder named 'deno' (see motor.py)
-pyinstaller --noconsole --onefile --name Crimson --paths . --icon="crimson/Icons/icone.ico" --collect-all PIL --add-data "crimson/Icons;Icons" --add-data "ffmpeg;ffmpeg" --add-binary "deno\deno.exe;deno" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." --add-data "licenses;licenses" crimson/__main__.py
+pyinstaller --noconsole --onefile --name Crimson --paths . --icon="crimson/Icons/icone.ico" --exclude-module setuptools --exclude-module PIL --add-data "crimson/Icons;Icons" --add-data "ffmpeg\ffmpeg.exe;ffmpeg" --add-data "ffmpeg\ffprobe.exe;ffmpeg" --add-binary "deno\deno.exe;deno" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." --add-data "licenses;licenses" crimson/__main__.py
 if errorlevel 1 (set "MOTIVO=PyInstaller returned an error, see the messages above" & goto :falha)
 if not exist dist\Crimson.exe (set "MOTIVO=PyInstaller did not create dist\Crimson.exe" & goto :falha)
 

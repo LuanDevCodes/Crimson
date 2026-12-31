@@ -16,7 +16,7 @@ from PySide6.QtGui import (
 from crimson.estado import estado
 from crimson.icones import caminho_icons
 from crimson.temas import TEMAS, VIDRO_TEMAS, cores_desativado
-from crimson.aero import CenaAero, pintar_barra_progresso, pintar_fundo_texto, pintar_interruptor
+from crimson.aero import _IMAGENS as IMAGENS_AERO, CenaAero, pintar_barra_progresso, pintar_fundo_texto, pintar_interruptor
 
 class ComboBoxModerno(QComboBox):
 
@@ -254,6 +254,7 @@ class BotaoSwitchTema(QPushButton):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setCheckable(True)
+        self.setAutoDefault(False)  # Sem isto, o Enter em qualquer lugar da janela liga ou desliga o interruptor
         self.setFixedSize(48, 24)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
 
@@ -1136,7 +1137,8 @@ class CenaSeamless:
         for floco in self.flocos:
             floco["fase"] += floco["ritmo"]
             floco["y"] += floco["velocidade"]
-            floco["x"] = (floco["x"] + vento + math.sin(floco["fase"]) * 0.0005) % 1.0
+            # Vai de -0.01 a 1.01 (e não de 0 a 1), para o floco só trocar de lado quando já saiu inteiro da tela
+            floco["x"] = (floco["x"] + vento + math.sin(floco["fase"]) * 0.0005 + 0.01) % 1.02 - 0.01
             if floco["y"] > 1.02:
                 floco["y"] = -0.02
                 floco["x"] = random.random()
@@ -1392,6 +1394,14 @@ class WidgetFundoCrimson(QWidget):
         self.timer.timeout.connect(self._atualizar_animacao)
         # Enquanto for True, a animação não começa (no Windows, a janela espera as fontes ficarem prontas, veja 'janela.py')
         self.esperando_fontes = False
+
+    def soltar_temas_anteriores(self):
+
+        # Ao trocar de tema, apaga da memória as fotos e as cenas prontas dos temas já visitados
+        # O que o tema novo precisar é lido de novo na hora de pintar
+        FOTOS_ABERTAS.clear()
+        IMAGENS_AERO.clear()
+        self.cenas = {nome: Cena() for nome, Cena in CENAS_TEMATICAS.items()}
 
     def sincronizar_tema(self):
         janela = self.window()

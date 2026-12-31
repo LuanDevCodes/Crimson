@@ -73,7 +73,6 @@ Before compiling, download `deno-x86_64-unknown-linux-gnu.zip` from the [Deno Re
 pyinstaller --noconsole --onefile \
   --name Crimson \
   --paths . \
-  --collect-all PIL \
   --add-data "crimson/Icons:Icons" \
   --add-binary "deno/deno:deno" \
   crimson/__main__.py
@@ -141,6 +140,6 @@ The same `crimson` package operates across both Windows and Linux. Environment d
 | **Configuration Directory** | `%LOCALAPPDATA%\Crimson` | `~/.local/share/Crimson` |
 | **Temporary Download Folder** | `%LOCALAPPDATA%\Crimson\Temp` | `~/.cache/Crimson/Temp` |
 | **FFmpeg** | Local project `ffmpeg/` directory or `PATH` | Discovered automatically in system `PATH` (`shutil.which`) |
-| **Child Process Cleanup** | Scoped strictly by parent PID (`Win32_Process`) | Scoped strictly by parent PID (`pkill -P <PID> -x ffmpeg`) |
+| **Child Process Cleanup** | Only the processes opened by Crimson itself | Only the processes opened by Crimson itself |
 | **Graphical Interface** | `PySide6 (Qt6 - Fusion Style)` | `PySide6 (Qt6 - Fusion Style)` |
 | **Launcher Icon** | `QMainWindow.setWindowIcon()` | `QMainWindow.setWindowIcon()` + `.desktop` |

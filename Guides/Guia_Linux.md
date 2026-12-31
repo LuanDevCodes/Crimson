@@ -73,7 +73,6 @@ Antes de compilar, baixe o `deno-x86_64-unknown-linux-gnu.zip` nas [Releases do 
 pyinstaller --noconsole --onefile \
   --name Crimson \
   --paths . \
-  --collect-all PIL \
   --add-data "crimson/Icons:Icons" \
   --add-binary "deno/deno:deno" \
   crimson/__main__.py
@@ -141,6 +140,6 @@ O mesmo pacote `crimson` funciona nos dois sistemas. A detecção é feita via `
 | **Pasta de configuração** | `%LOCALAPPDATA%\Crimson` | `~/.local/share/Crimson` |
 | **Pasta temporária dos downloads** | `%LOCALAPPDATA%\Crimson\Temp` | `~/.cache/Crimson/Temp` |
 | **FFmpeg** | Pasta local `ffmpeg/` do projeto ou `PATH` | Descoberto automaticamente no `PATH` (`shutil.which`) |
-| **Limpar processos filhos** | Escopo restrito por PID pai (`Win32_Process`) | Escopo restrito por PID pai (`pkill -P <PID> -x ffmpeg`) |
+| **Limpar processos filhos** | Só os processos abertos pelo próprio Crimson | Só os processos abertos pelo próprio Crimson |
 | **Interface Gráfica** | `PySide6 (Qt6 - Estilo Fusion)` | `PySide6 (Qt6 - Estilo Fusion)` |
 | **Ícone do lançador** | `QMainWindow.setWindowIcon()` | `QMainWindow.setWindowIcon()` + `.desktop` |

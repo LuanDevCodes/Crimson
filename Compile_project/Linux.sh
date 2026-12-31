@@ -44,14 +44,17 @@ if [ ! -x deno/deno ]; then
     exit 1
 fi
 
-# Bundle Python source, Pillow library, icon assets and Deno into a single ELF binary
+# Install or verify the exact library versions, otherwise an old venv would ship outdated (vulnerable) libraries
+./venv/bin/pip install -r Requirements/requirements_linux.txt || falhar "pip could not install the dependencies"
+
+# Bundle Python source, icon assets and Deno into a single ELF binary
 # --name Crimson: binary name | --paths .: lets PyInstaller find the 'crimson' package | crimson/__main__.py: entry point
 # --add-binary deno/deno:deno, the JavaScript runtime goes inside the binary, in a folder named 'deno' (see motor.py)
 echo "[*] [2/4] Packaging dependencies with PyInstaller..."
 ./venv/bin/pyinstaller --noconsole --onefile \
   --name Crimson \
   --paths . \
-  --collect-all PIL \
+  --exclude-module setuptools \
   --add-data "crimson/Icons:Icons" \
   --add-binary "deno/deno:deno" \
   --add-data "LICENSE:." \

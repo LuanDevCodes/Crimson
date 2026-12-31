@@ -3,6 +3,7 @@
 
 import math         # Usado no balanço das bolhas e no brilho da água
 import os           # Monta o caminho das imagens do tema
+import re           # Troca os números do progresso na hora de medir a plaquinha
 import random       # Sorteia a posição e o tamanho das bolhas
 import time         # Move o reflexo que passa pela barra de progresso
 
@@ -172,6 +173,7 @@ class CenaAero:
         # Ajusta a paisagem ao tamanho da janela só quando ele muda
         if self.cache_tamanho != (w, h, escala_tela):
             self.cache = QPixmap(math.ceil(w * escala_tela), math.ceil(h * escala_tela))
+            self.cache.fill(QColor("#1577D0"))    # Azul da água, para uma sobra de meio pixel na borda não mostrar lixo da memória
             self.cache.setDevicePixelRatio(escala_tela)
             p = QPainter(self.cache)
             pronta = paisagem().scaled(
@@ -384,22 +386,32 @@ def altura_do_desenho(label):
     """
 
     escala = label.devicePixelRatio()
+
+    # Só para medir, cada número vira '0' (ex: '49.3%' = '0.0%'): senão o texto centralizado anda meio pixel quando ganha
+    # um dígito e a plaquinha treme. Assim o texto medido quase nunca muda, e a medida guardada é reaproveitada
+    texto = re.sub(r"\d+", "0", label.text())
+    receita = (texto, label.width(), label.height(), escala, label.font().key())
+    guardada = getattr(label, "_altura_guardada", None)
+    
+    if guardada and guardada[0] == receita:
+        return guardada[1]
+
     rascunho = QImage(math.ceil(label.width() * escala), math.ceil(label.height() * escala), QImage.Format.Format_Grayscale8)
     rascunho.setDevicePixelRatio(escala)
     rascunho.fill(Qt.GlobalColor.black)
     p = QPainter(rascunho)
     p.setFont(label.font())
     p.setPen(QColor("#FFFFFF"))
-    p.drawText(label.contentsRect(), opcoes_do_texto(label), label.text() + "|")
+    p.drawText(label.contentsRect(), opcoes_do_texto(label), texto + "|")
     p.end()
 
     # Cada linha da imagem é uma sequência de tons de cinza: 0 = vazio, 255 = letra
     # ('passo' pode ser maior que a largura, pois o Qt completa cada linha com alguns bytes sem uso, que ficam de fora)
     pontos, passo, largura = bytes(rascunho.constBits()), rascunho.bytesPerLine(), rascunho.width()
     com_tinta = [y for y in range(rascunho.height()) if max(pontos[y * passo:y * passo + largura]) > 100]
-    if not com_tinta:
-        return 0, label.height()
-    return com_tinta[0] / escala, (com_tinta[-1] + 1) / escala
+    medida = (com_tinta[0] / escala, (com_tinta[-1] + 1) / escala) if com_tinta else (0, label.height())
+    label._altura_guardada = (receita, medida)
+    return medida
 
 def opcoes_do_texto(label):
 

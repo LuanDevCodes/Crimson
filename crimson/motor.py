@@ -8,13 +8,15 @@ import sys          # Necessário para identificar se está rodando como .exe e 
 import glob         # Para procurar arquivos na pasta temporária pelo nome
 import math         # Arredonda o tempo restante para cima
 import shutil       # Usado para limpeza segura de pastas temporárias e localização de binários no sistema
-import subprocess   # Usado para executar comandos do sistema (como atualizar o yt-dlp ou finalizar processos)
 import time         # Usado para saber a idade dos arquivos que sobraram na pasta temporária
 import re           # Expressões regulares, são bem úteis para manipular, localizar e filtrar strings
 import random       # Sorteia a duração da pausa longa entre os vídeos da playlist
 import threading    # Acompanha a conversão do FFmpeg em paralelo, enquanto o yt-dlp espera ela terminar
 
-from crimson.config import SISTEMA, lib_dir, temp_dir, registrar_erro
+from importlib.machinery import PathFinder         # Acha a pasta de um módulo sem carregar ele
+from importlib.util import module_from_spec        # Carrega só um arquivo desse módulo
+
+from crimson.config import SISTEMA, lib_dir, temp_dir, registrar_erro, escrever_terminal
 
 # --- Controle de várias janelas do Crimson abertas ao mesmo Tempo ---
 # Cada janela aberta segura uma "trava" num arquivo próprio da pasta 'Lib/instancias' enquanto estiver aberta
@@ -89,14 +91,39 @@ if not HA_OUTRA_INSTANCIA and os.path.isfile(os.path.join(path_yt_dlp_novo, 'yt_
     except OSError as erro_troca:
         registrar_erro("trocar_motor_yt_dlp", erro_troca)
 
-if os.path.exists(path_yt_dlp):
+def versao_em_numeros(versao):
+    # Transforma "2026.07.23" em (2026, 7, 23) para comparar versões número por número
+    # (as partes que não são números, como "dev0", são ignoradas)
+    return tuple(int(parte) for parte in versao.split('.') if parte.isdigit())
+
+def versao_do_motor(pastas):
+
+    # Lê só o arquivo 'version.py' do yt-dlp que está nessas pastas, sem carregar o resto dele
+    try:
+        pacote = PathFinder.find_spec('yt_dlp', pastas)
+        peca = PathFinder.find_spec('yt_dlp.version', pacote.submodule_search_locations)
+        modulo = module_from_spec(peca)
+        peca.loader.exec_module(modulo)
+        return versao_em_numeros(modulo.__version__)
+    except Exception:
+        return ()  # Sem motor, ou com ele estragado: conta como o mais antigo de todos
+
+# O motor baixado só é usado se for mais novo que o que veio junto com o Crimson
+# (quem instala um Crimson novo pode ainda ter na pasta Lib um motor baixado meses atrás)
+if versao_do_motor([path_yt_dlp]) > versao_do_motor(sys.path):
     # O .exe vem com a gravação de '.pyc' desligada, e sem eles o Python traduz o motor baixado inteiro de novo a cada
     # abertura. Com a gravação ligada, isso só acontece uma vez por versão
     sys.dont_write_bytecode = False
     sys.path.insert(0, path_yt_dlp)  # O insert 0 diz basicamente "olhe aqui antes de qualquer outro lugar"
+elif not HA_OUTRA_INSTANCIA:
+    shutil.rmtree(path_yt_dlp, ignore_errors=True)
 
 try:
     import yt_dlp  # Tenta importar o motor atualizado (ou local se a pasta externa não existir)
+    # Peças do yt-dlp usadas pelas etapas de conversão do Crimson (aqui dentro, para um motor estragado também ser percebido)
+    from yt_dlp.postprocessor import ffmpeg as ffmpeg_ytdlp
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+    from yt_dlp.utils import PostProcessingError
 except Exception as erro_import_ytdlp:
 
     # Se a pasta externa estiver corrompida por queda de energia/rede anterior, limpa e usa o motor nativo
@@ -111,19 +138,23 @@ except Exception as erro_import_ytdlp:
     if not HA_OUTRA_INSTANCIA:
         shutil.rmtree(path_yt_dlp, ignore_errors=True)
     import yt_dlp
-
-# Peças do yt-dlp usadas pelas etapas de conversão do Crimson (importadas depois de escolher qual yt-dlp usar)
-from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
-from yt_dlp.utils import PostProcessingError
+    from yt_dlp.postprocessor import ffmpeg as ffmpeg_ytdlp
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+    from yt_dlp.utils import PostProcessingError
 
 # Pasta raiz do projeto (um nível acima de 'crimson/'); dentro do .exe do PyInstaller é a pasta temporária do executável
 caminho_base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Localização dinâmica do FFmpeg compatível com diferentes distros Linux, Flatpak, Homebrew e Windows
 if SISTEMA == 'Windows':
+    # A pasta do Crimson vem primeiro: outro programa pode ter deixado no PATH um FFmpeg antigo ou sem o ffprobe
     caminho_ffmpeg_local = os.path.join(caminho_base, 'ffmpeg')
-    os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + caminho_ffmpeg_local
-    binario_ffmpeg = shutil.which("ffmpeg")
+    os.environ["PATH"] = caminho_ffmpeg_local + os.pathsep + os.environ.get("PATH", "")
+
+    # O 'which' do Windows olha antes a pasta atual, e um 'ffmpeg.exe' solto ao lado do Crimson.exe venceria o embutido
+    binario_ffmpeg = os.path.join(caminho_ffmpeg_local, 'ffmpeg.exe')
+    if not os.path.isfile(binario_ffmpeg):
+        binario_ffmpeg = shutil.which("ffmpeg")
     caminho_ffmpeg_dir = os.path.dirname(binario_ffmpeg) if binario_ffmpeg else caminho_ffmpeg_local
 else:
     binario_ffmpeg = shutil.which("ffmpeg")
@@ -137,49 +168,41 @@ caminho_deno_local = os.path.join(caminho_base, 'deno', nome_deno)
 binario_deno = caminho_deno_local if os.path.isfile(caminho_deno_local) else shutil.which('deno')
 
 # --- Limpeza Segura de Processos Filhos ---
+# O yt-dlp abre todos os programas (FFmpeg, FFprobe e Deno) pela classe 'Popen' dele
+# Aqui cada processo é anotado quando nasce, assim o Crimson encerra só os próprios, sem procurar na lista do sistema
+# O 'hasattr' confere se a peça ainda existe, pois o yt-dlp se atualiza sozinho e pode mudá-la
+processos_abertos = []
+
+if hasattr(yt_dlp.utils, 'Popen'):
+    abrir_original = yt_dlp.utils.Popen.__init__
+
+    def abrir_e_anotar(self, *args, **kwargs):
+        abrir_original(self, *args, **kwargs)
+        processos_abertos[:] = [p for p in processos_abertos if p.returncode is None] + [self]  # Esquece os que já terminaram
+
+    yt_dlp.utils.Popen.__init__ = abrir_e_anotar
+
 def encerrar_processos_filhos():
+    for processo in list(processos_abertos):
+        try:
+            processo.kill()  # Não faz nada se ele já terminou
+        except OSError as erro_proc:
+            registrar_erro("encerrar_processos_filhos", erro_proc)
 
-    # Finaliza apenas processos do FFmpeg criados por esta instância do Crimson (preservando outros apps do usuário)
-    meu_pid = os.getpid()
+# --- Disco Cheio Durante a Conversão ---
+# O yt-dlp só repassa a última linha do FFmpeg ("Conversion failed!"), que não diz o motivo da falha
+# Aqui todas as linhas são lidas: se faltou espaço, o erro vira o de disco cheio, e o download é pausado em vez de apagado
+if hasattr(ffmpeg_ytdlp, 'Popen'):
+    class ProcessoFFmpeg(ffmpeg_ytdlp.Popen):
 
-    try:
-        if SISTEMA == 'Windows':
-            cmd_ps = (
-                f"Get-CimInstance Win32_Process -Filter \"ParentProcessId = {meu_pid}\" | "
-                "ForEach-Object { "
-                "if ($_.Name -ieq 'ffmpeg.exe' -or $_.Name -ieq 'ffprobe.exe') { "
-                "Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue "
-                "} "
-                "Get-CimInstance Win32_Process -Filter \"ParentProcessId = $($_.ProcessId)\" | "
-                "Where-Object { $_.Name -ieq 'ffmpeg.exe' -or $_.Name -ieq 'ffprobe.exe' } | "
-                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } "
-                "}"
-            )
-            subprocess.run(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd_ps],
-                capture_output=True,
-                timeout=5,
-                creationflags=subprocess.CREATE_NO_WINDOW
-            )
-        else:
-            subprocess.run(
-                ["pkill", "-KILL", "-P", str(meu_pid), "-x", "ffmpeg"],
-                capture_output=True
-            )
-            subprocess.run(
-                ["pkill", "-KILL", "-P", str(meu_pid), "-x", "ffprobe"],
-                capture_output=True
-            )
-            res = subprocess.run(["pgrep", "-P", str(meu_pid)], capture_output=True, text=True)
-            for linha in res.stdout.splitlines():
-                pid_filho = linha.strip()
-                if pid_filho.isdigit():
-                    subprocess.run(
-                        ["pkill", "-KILL", "-P", pid_filho, "-x", "ffmpeg"],
-                        capture_output=True
-                    )
-    except Exception as erro_proc:
-        registrar_erro("encerrar_processos_filhos", erro_proc)
+        @classmethod
+        def run(cls, *args, **kwargs):
+            saida, mensagens, codigo = super().run(*args, **kwargs)
+            if codigo and "No space left on device" in str(mensagens):
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return saida, mensagens, codigo
+
+    ffmpeg_ytdlp.Popen = ProcessoFFmpeg    # Vale para as etapas do Crimson e para a junção de imagem e som do yt-dlp
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Mecanismo de Pausa Customizado (O Truque da Exceção) ---
@@ -247,21 +270,26 @@ def erro_disco_cheio(erro):
 # Esta lista liga trechos dessas mensagens a uma chave do dicionário de idiomas, com um texto amigável e traduzido
 # A ordem importa e a primeira categoria que bater vence (ex: "Private video. Sign in..." deve virar "indisponível", não "login")
 CATEGORIAS_ERRO = [
-    ("erro_ao_vivo",       ["live event will begin", "premieres in", "this live event", "is upcoming", "will begin in"]),
+    ("erro_ao_vivo_agora", ["live stream is still in progress"]),    # Esta frase é do próprio Crimson (veja 'recusar_ao_vivo')
+    ("erro_ao_vivo",       ["live event will begin", "premieres in", "premiere will begin", "live event is scheduled", "is upcoming", "will begin in",
+                            "not yet started", "not currently live"]),
     ("erro_drm",           ["drm"]),
-    ("erro_regiao",        ["not available in your country", "in your country", "from your location", "geo restrict", "geo-restrict"]),
-    ("erro_bloqueio",      ["http error 429", "too many requests", "rate-limit", "rate limit", "http error 403", "forbidden"]),
+    ("erro_regiao",        ["not available in your country", "in your country", "from your location", "geo restrict", "geo-restrict", "vpn or a proxy"]),
+    ("erro_bloqueio",      ["http error 429", "too many requests", "rate-limit", "rate limit", "http error 403", "forbidden",
+                            "not a bot", "http error 412", "blocked by server", "tls fingerprint", "ip is likely"]),
     ("erro_indisponivel",  ["private video", "this video is private", "has been removed", "http error 404", "http error 410"]),
     ("erro_login",         ["sign in", "log in", "logged-in", "logged in", "login", "confirm your age", "age-restricted", "age restricted",
                             "inappropriate for some users", "members-only", "members only", "join this channel", "cookies", "authentication",
-                            "purchase", "payment", "rental", "premium"]),
+                            "purchase", "payment", "rental", "premium", "http error 401", "subscri", "registered users", "password"]),
     ("erro_formato",       ["requested format is not available", "format is not available", "no video formats found", "no formats found"]),
     ("erro_conversao",     ["ffmpeg", "ffprobe", "postprocessing", "conversion failed", "invalid data found"]),  # Antes de "not found", por causa do "ffmpeg not found"
     ("erro_conexao",       ["http error 5"]),  # Antes de "unavailable", por causa do "503: Service Unavailable" (servidor fora do ar)
-    ("erro_indisponivel",  ["unavailable", "does not exist", "not found", "been deleted", "terminated", "no longer available"]),
+    ("erro_indisponivel",  ["unavailable", "does not exist", "not found", "been deleted", "terminated", "no longer available",
+                            "not available", "isn't available", "has ended"]),
     ("erro_conexao",       ["unable to download", "getaddrinfo", "name or service not known", "temporary failure in name resolution",
-                            "timed out", "connection", "network is unreachable", "urlopen error", "http error 5", "ssl"]),
-    ("erro_link_invalido", ["unsupported url", "is not a valid url", "not a valid url"]),
+                            "timed out", "connection", "network is unreachable", "urlopen error", "http error 5", "ssl",
+                            "more expected", "any data blocks"]),
+    ("erro_link_invalido", ["unsupported url", "is not a valid url", "not a valid url", "looks truncated"]),
     ("erro_permissao",     ["permission denied", "errno 13", "read-only file system", "errno 30", "access is denied", "winerror 5"]),
 ]
 
@@ -324,12 +352,27 @@ def extensao_do_formato(formato):
     # Quase sempre a extensão é o próprio nome do formato, a exceção é o alac, que é guardado em arquivos '.m4a'
     return "m4a" if formato == "alac" else formato
 
-def arquivos_da_playlist(pasta_playlist):
+def arquivos_da_playlist(pasta_playlist, prontos, comecados, extensao):
 
     # Lista os arquivos prontos de uma playlist (ignorando os parciais), em ordem, junto com o título de cada um
     # O título vem do próprio nome do arquivo, que o yt-dlp montou como "001 - Título.ext"
+    # 'prontos' são os que o yt-dlp terminou agora, 'comecados' os que chegaram à conversão (sem a extensão no nome),
+    # e 'extensao' é a do formato pedido
+    nomes_prontos = [os.path.basename(caminho) for caminho in prontos]
     arquivos = []
-    for arq in sorted(glob.glob(os.path.join(glob.escape(pasta_playlist), "*"))):
+    # O 'listdir' enxerga também os nomes que começam com ponto (o 'glob' pula esses, pois no Linux são arquivos ocultos)
+    nomes = os.listdir(pasta_playlist) if os.path.isdir(pasta_playlist) else []
+    for nome in sorted(nomes):
+        # Sobra de um vídeo cuja conversão falhou (ex: o som separado da imagem, "001 - Título.f251.webm"): não é entregue
+        # Um arquivo convertido antes de uma pausa vale mesmo se o vídeo saiu do ar depois disso
+        arq = os.path.join(pasta_playlist, nome)
+        sobra = (
+            not nome.endswith("." + extensao)
+            or re.search(r'\.(temp|f[^.]+)\.\w+$', nome)
+            or any(arq.startswith(comecado + ".") for comecado in comecados)
+        )
+        if nome not in nomes_prontos and sobra:
+            continue
         if os.path.isfile(arq) and not arq.endswith((".part", ".ytdl", ".temp")):
             arquivos.append((arq, os.path.splitext(os.path.basename(arq))[0]))
     if not arquivos:
@@ -351,10 +394,12 @@ class RegistradorYtDlp:
         self.hook_progresso = hook_progresso
 
     def debug(self, mensagem):
-        self.hook_progresso({'status': 'lendo'})  # Interrompe aqui mesmo se o usuário pausou ou cancelou
         # As linhas de progresso ("[download]  42.0% ...") chegam aqui o tempo todo: não imprimo para não poluir o terminal
-        if not mensagem.startswith('[download]'):
-            print(mensagem)
+        # Elas também não interrompem nada: durante o download, quem cuida da pausa é o 'atualizar_progresso' da janela
+        if mensagem.startswith('[download]'):
+            return
+        self.hook_progresso({'status': 'lendo'})  # Interrompe aqui mesmo se o usuário pausou ou cancelou
+        escrever_terminal(mensagem)
 
     def info(self, mensagem):
         self.debug(mensagem)
@@ -363,7 +408,7 @@ class RegistradorYtDlp:
         pass
 
     def error(self, mensagem):
-        print(mensagem)
+        escrever_terminal(mensagem)
         self.falhas.append(mensagem)
 
 # --- Tempo Restante do Download ---
@@ -450,6 +495,7 @@ class AcompanhaConversao:
         # O nome começa diferente dos arquivos do download, para nunca ser confundido com um deles
         self.caminho = os.path.join(temp_dir, f"progresso_{nome_temporario}.txt")
         self.parar = None    # Evento que encerra o acompanhamento da etapa atual
+        self.etapa_anterior = ''
 
     def argumentos_ffmpeg(self):
         return ['-progress', f'file:{self.caminho}']
@@ -465,7 +511,11 @@ class AcompanhaConversao:
             if duracao and etapa == 'CriarGif':
                 duracao = min(duracao, CriarGifPP.SEGUNDOS)    # O GIF usa só o começo do vídeo
 
-            if duracao:
+            # Depois de juntar imagem e som, a troca de embalagem é rápida: a tela fica em 99%, em vez de voltar ao começo
+            repetida = etapa == 'AjustarVideo' and self.etapa_anterior == 'Merger'
+            self.etapa_anterior = etapa
+
+            if duracao and not repetida:
                 self.parar = threading.Event()
                 threading.Thread(target=self.acompanhar, args=(self.parar, duracao), daemon=True).start()
         elif d['status'] == 'finished':
@@ -547,7 +597,9 @@ class ConverterAudioPP(EtapaConversao):
         origem = info["filepath"]
         codec, nome_codec, melhor = self.CODECS[self.formato]
         dados = self.get_metadata_object(origem)
-        audio = next((faixa for faixa in dados.get("streams", []) if faixa.get("codec_type") == "audio"), None)
+        sons = [faixa for faixa in dados.get("streams", []) if faixa.get("codec_type") == "audio"]
+        # Com vários idiomas, usa a faixa marcada como padrão, ou a primeira se nenhuma estiver marcada
+        audio = next((faixa for faixa in sons if (faixa.get("disposition") or {}).get("default")), sons[0] if sons else None)
         if audio is None:
             raise PostProcessingError("this media has no audio stream")
 
@@ -558,13 +610,33 @@ class ConverterAudioPP(EtapaConversao):
 
         # Se o som já está no formato certo, só copia, pois converter de novo perderia qualidade sem necessidade
         # A exceção é quando a taxa atual é bem maior que a pedida (a folga de 25% cobre as variações normais)
+        canais = int(audio.get("channels") or 2)
+        taxa = 0
+        
+        if melhor and self.qualidade != "melhor":
+            taxa = int(self.qualidade)
+            
+            if self.formato in ("opus", "ogg"):
+                taxa = min(taxa, 160 * canais)    # Estes dois recusam taxas altas demais para a quantidade de canais (ex: 320 kbps em som mono)
+            
+            if self.formato == "ogg" and canais > 2:
+                taxa = max(taxa, 32 * canais)     # E o ogg recusa taxas baixas demais em som surround (ex: 48 kbps em 6 canais)
+
         copiar = audio.get("codec_name") == nome_codec
-        if copiar and melhor and self.qualidade != "melhor" and taxa_atual > int(self.qualidade) * 1.25:
+        surround_demais = self.formato == "aac" and canais > 6    # Um arquivo '.aac' só guarda até 6 canais (5.1)
+        
+        if surround_demais or (taxa and taxa_atual > taxa * 1.25):
             copiar = False
 
+        # A capa do álbum aparece como uma faixa de imagem, mas não faz do arquivo um vídeo
+        tem_video = any(
+            faixa.get("codec_type") == "video" and not (faixa.get("disposition") or {}).get("attached_pic")
+            for faixa in dados["streams"]
+        )
         extensao = extensao_do_formato(self.formato)
-        if copiar and info["ext"] == extensao and len(dados["streams"]) == 1:
-            return [], info    # Já está pronto (ex: playlist retomada)
+        embalagem_errada = (dados.get("format") or {}).get("format_name") == "mpegts"    # Veja em 'AjustarVideoPP'
+        if copiar and info["ext"] == extensao and not tem_video and not embalagem_errada:
+            return [], info    # Já está pronto (ex: playlist retomada), e assim a capa também é mantida
 
         if copiar:
             opcoes = ["-c:a", "copy"]
@@ -573,16 +645,22 @@ class ConverterAudioPP(EtapaConversao):
             if melhor and self.qualidade == "melhor":
                 opcoes += melhor
             elif melhor:
-                taxa = int(self.qualidade)
-                if self.formato in ("opus", "ogg"):
-                    # Estes dois recusam taxas altas demais para a quantidade de canais (ex: 320 kbps em som mono)
-                    taxa = min(taxa, 160 * int(audio.get("channels") or 2))
                 opcoes += ["-b:a", f"{taxa}k"]
             if self.formato in ("opus", "ogg"):
                 opcoes += ["-ar", "48000"]    # Amostragem aceita em todas as taxas
+            if self.formato == "opus":
+                # O som 5.1 de alguns vídeos vem com os canais em uma ordem que o opus recusa: troca pela mais parecida que ele aceita
+                opcoes += ["-af", "aformat=channel_layouts=mono|stereo|3.0|quad|5.1|7.1"]
+            if surround_demais:
+                opcoes += ["-ac", "6"]
+
+            # MP3, AAC, Opus... não guardam mais do que 16 bits de detalhe, e o FFmpeg usaria 24, só aumentando o arquivo
+            com_perda = "flt" in audio.get("sample_fmt", "") and not audio["codec_name"].startswith("pcm_")
+            if self.formato in ("flac", "alac") and com_perda:
+                opcoes += ["-sample_fmt", "s16" if self.formato == "flac" else "s16p"]
 
         destino = os.path.splitext(origem)[0] + "." + extensao
-        self.converter(origem, destino, ["-map", "0:a:0", "-vn", *opcoes])
+        self.converter(origem, destino, ["-map", f"0:{audio['index']}", "-vn", *opcoes])
 
         info["filepath"], info["ext"] = destino, extensao
         return [origem] if origem != destino else [], info
@@ -617,21 +695,35 @@ class AjustarVideoPP(EtapaConversao):
 
     def run(self, info):
         origem = info["filepath"]
+        dados = self.get_metadata_object(origem)
         faixas = [
-            faixa for faixa in self.get_metadata_object(origem).get("streams", [])
+            faixa for faixa in dados.get("streams", [])
             if faixa.get("codec_type") in ("video", "audio") and not (faixa.get("disposition") or {}).get("attached_pic")
         ]
 
+        # Sem nenhuma imagem ou som, o que veio não é um vídeo (ex: página de aviso do site ou arquivo cortado)
+        if not faixas:
+            raise PostProcessingError("invalid data found in the downloaded file")
+
+        # Vídeo em pedaços pausado logo antes da correção final do yt-dlp fica como 'mpegts' por dentro, mesmo se chamando
+        # '.mp4', e o yt-dlp não o corrige ao continuar. Nesse caso a troca é feita aqui, mesmo com a extensão já certa
+        embalagem_errada = (dados.get("format") or {}).get("format_name") == "mpegts"
+
         # Tenta o formato pedido, depois o mp4, se nenhum servir, o arquivo fica como o site entregou
         for extensao in (self.formato, "mp4"):
-            if info["ext"] == extensao:
+            if info["ext"] == extensao and not embalagem_errada:
                 break
             if self.cabe(extensao, faixas):
                 destino = os.path.splitext(origem)[0] + "." + extensao
-                opcoes = ["-map", "0:v?", "-map", "0:a?", "-c", "copy"]
+                opcoes = ["-map", "0:V?", "-map", "0:a?", "-c", "copy"]    # 'V' maiúsculo = imagem do vídeo, sem a capa
                 if extensao in ("mp4", "mov"):
                     opcoes += ["-movflags", "+faststart"]    # O vídeo abre mais rápido quando é enviado para a internet
-                self.converter(origem, destino, opcoes)
+                    if any(faixa.get("codec_name") == "hevc" for faixa in faixas):
+                        opcoes += ["-tag:v", "hvc1"]    # Sem esta marca, os aparelhos da Apple não abrem vídeos HEVC
+                try:
+                    self.converter(origem, destino, opcoes)
+                except PostProcessingError:
+                    break    # A troca falhou: entrega o vídeo como veio do site (a ressalva abaixo avisa o usuário)
                 info["filepath"], info["ext"] = destino, extensao
                 break
 
@@ -661,16 +753,18 @@ class AjustarVideoPP(EtapaConversao):
         pedido = int(self.qualidade)
         menor, maior = sorted((imagem["width"], imagem["height"]))
         equivalente = max(menor, round(maior * 9 / 16))    # Tamanho que este vídeo teria se fosse 16:9
+        medidas = [equivalente, menor]
         if menor > pedido * 1.05:
-            equivalente = menor        # Só existia maior que o pedido
+            medidas = [menor, equivalente]    # Só existia maior que o pedido
         elif equivalente >= pedido * 0.95:
             return None                # A folga de 5% cobre medidas quebradas, como 1918 x 1078
 
-        # Mostra o nome conhecido (ex: 720) quando a medida é quase igual a ele
-        for conhecido in QUALIDADES_VIDEO[1:]:
-            if abs(equivalente - int(conhecido)) <= int(conhecido) * 0.05:
-                return int(conhecido)
-        return equivalente
+        # Mostra o nome conhecido (ex: 720) quando uma das medidas é quase igual a ele
+        for medida in medidas:
+            for conhecido in QUALIDADES_VIDEO[1:]:
+                if abs(medida - int(conhecido)) <= int(conhecido) * 0.05:
+                    return int(conhecido)
+        return medidas[0]
 
 class CriarGifPP(EtapaConversao):
 
@@ -690,8 +784,9 @@ class CriarGifPP(EtapaConversao):
         destino = os.path.splitext(origem)[0] + ".gif"
 
         # O GIF só tem 256 cores: 'palettegen' escolhe as melhores para este vídeo, e 'paletteuse' pinta com elas
+        # O primeiro 'scale' desachata os vídeos de pixel não quadrado (comum em gravações antigas de TV)
         filtro = (
-            f"fps={self.QUADROS},scale='min({self.LADO},iw)':'min({self.LADO},ih)':force_original_aspect_ratio=decrease:flags=lanczos,"
+            f"fps={self.QUADROS},scale=iw*sar:ih,setsar=1,scale='min({self.LADO},iw)':'min({self.LADO},ih)':force_original_aspect_ratio=decrease:flags=lanczos,"
             "split[a][b];[a]palettegen[cores];[b][cores]paletteuse"
         )
         # O limite de tempo vai na entrada, para o FFmpeg nem ler o resto do vídeo
@@ -699,6 +794,14 @@ class CriarGifPP(EtapaConversao):
 
         info["filepath"], info["ext"] = destino, "gif"
         return [origem], info
+
+def recusar_ao_vivo(info, *, incomplete):
+
+    # Transmissão ao vivo não tem fim: o download nunca terminaria, e o botão Pausar não funcionaria
+    # Com o erro, a playlist e a fila pulam só este link, e o download único mostra o aviso
+    if not incomplete and info.get('is_live'):
+        raise yt_dlp.utils.ExtractorError("this live stream is still in progress", expected=True)
+    return None  # None = pode baixar este vídeo
 
 class PausaEntreVideos:
 
@@ -724,12 +827,17 @@ class PausaEntreVideos:
         # Enquanto o yt-dlp ainda lê a lista (incomplete=True), os dados do vídeo estão pela metade: só deixa seguir
         if incomplete:
             return None
+        recusar_ao_vivo(info, incomplete=incomplete)
 
         # O yt-dlp pode consultar o filtro mais de uma vez para o mesmo vídeo, então cada vídeo (id) conta só uma vez
         id_video = info.get('id')
         if id_video in self.vistos:
             return None
         self.vistos.add(id_video)
+
+        # Tira pedaços de emoji cortado do título, pois eles não podem ser gravados no nome do arquivo
+        titulo = info.get('title') or ''
+        info['title'] = titulo.encode('utf-8', 'ignore').decode('utf-8') or str(id_video)
 
         # Vídeo que já tem arquivo na pasta temporária (download sendo retomado): segue sem pausa e fora da contagem
         if glob.glob(self.molde_existente(info)):
@@ -778,6 +886,11 @@ def converter_link_vimeo(url):
     id_video, codigo_privado = encontrado.groups()
     link_player = f"https://player.vimeo.com/video/{id_video}"
     
+    # O código do vídeo não listado também pode vir no fim do link (ex: 'vimeo.com/ID?h=CODIGO')
+    if not codigo_privado:
+        no_fim = re.search(r'[?&]h=([0-9a-f]{10})\b', url, re.IGNORECASE)
+        codigo_privado = no_fim and no_fim.group(1)
+
     # Vídeos não listados precisam do código extra, que no player vai no parâmetro '?h='
     if codigo_privado:
         link_player += f"?h={codigo_privado}"
@@ -797,9 +910,9 @@ def preparar_motor():
         # Se falhar, nada se perde: o yt-dlp se prepara sozinho na hora do download, como sempre fez
         registrar_erro("preparar_motor", erro_preparo)
         
-        # Se o motivo for um '.pyc' estragado (ex: por uma queda de energia), apaga todos: o Python cria de novo
-        for pasta_pyc in glob.glob(os.path.join(glob.escape(path_yt_dlp), '**', '__pycache__'), recursive=True):
-            shutil.rmtree(pasta_pyc, ignore_errors=True)
+        # O motor baixado está estragado (ex: por uma queda de energia): apaga, e na próxima abertura o Crimson usa o embutido
+        if not HA_OUTRA_INSTANCIA:
+            shutil.rmtree(path_yt_dlp, ignore_errors=True)
 
 def espera_progressiva(n):
 
@@ -822,7 +935,7 @@ def criar_espera(hook_progresso):
         return 0  # 0 = a espera já foi feita aqui, o yt-dlp não precisa esperar mais nada
     return esperar
 
-def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None, pausar_antes=False, ressalvas=None):
+def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade="melhor", baixar_playlist=False, falhas=None, pausar_antes=False, ressalvas=None, prontos=None):
 
     """
     Baixa a mídia na pasta temporária e devolve uma LISTA de tuplas (caminho_do_arquivo, titulo)
@@ -831,12 +944,15 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     'falhas' é uma lista opcional onde anoto os erros dos vídeos da playlist que não puderam ser baixados
     'pausar_antes' faz uma pausa aleatória antes do download (usado nos links da fila depois do primeiro)
     'ressalvas' é uma lista opcional onde anoto os vídeos entregues em formato ou tamanho diferente do pedido
+    'prontos' é uma lista opcional com os vídeos da playlist que já terminaram antes de uma pausa
     """
 
     if falhas is None:
         falhas = []
     if ressalvas is None:
         ressalvas = []
+    if prontos is None:
+        prontos = []
 
     # Links comuns do Vimeo passam a usar o player embutido, que não exige login
     url = converter_link_vimeo(url)
@@ -849,7 +965,9 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         # '%(playlist_index|)03d' escreve o número com 3 dígitos (001, 002...) para os arquivos ficarem em ordem,
         # e '%(playlist_index& - |)s' coloca o " - " depois dele; os dois ficam vazios se o link não for uma playlist
         pasta_playlist = os.path.join(temp_dir, nome_temporario)
-        molde_saida = os.path.join(pasta_playlist, "%(playlist_index|)03d%(playlist_index& - |)s%(title).150B.%(ext)s")
+        # O título é cortado em 150 bytes. No Windows são 120, pois lá o caminho inteiro só pode ter 259 letras
+        corte = "120B" if SISTEMA == 'Windows' else "150B"
+        molde_saida = os.path.join(pasta_playlist, f"%(playlist_index|)03d%(playlist_index& - |)s%(title).{corte}.%(ext)s")
     else:
         molde_saida = os.path.join(temp_dir, nome_temporario + ".%(ext)s")
 
@@ -875,9 +993,9 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         # Desativa códigos de cores (ANSI) para que o texto da barra de progresso fique limpo
         'color': 'no_color',
 
-        # Otimização de rede por divisão de blocos e múltiplas conexões
+        # Otimização de rede por múltiplas conexões
+        # (o próprio yt-dlp já divide em blocos de 10 MB nos sites que precisam. Dividir em todos fazia alguns vídeos virem cortados)
         'concurrent_fragment_downloads': 5,  # Usa 5 conexões simultâneas para baixar os pedaços
-        'http_chunk_size': 10485760,         # Divide em blocos de 10MB para download estável
 
         # Se a conexão cair no meio, tenta de novo até 10 vezes, continuando de onde parou
         # (sem isto, o yt-dlp desiste na primeira falha quando é usado dentro de outro programa)
@@ -899,7 +1017,18 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     # Pede ao FFmpeg que informe o andamento da conversão, para a tela mostrar a porcentagem (veja em 'AcompanhaConversao')
     conversao = AcompanhaConversao(hook_progresso, nome_temporario)
     ydl_opts['postprocessor_args'] = {'ffmpeg': conversao.argumentos_ffmpeg()}
-    ydl_opts['postprocessor_hooks'] = [conversao.avisar]
+
+    # Playlist: anota os vídeos cuja conversão começou e os que ficaram prontos (veja 'arquivos_da_playlist')
+    # O yt-dlp chama 'post_hooks' só quando todas as etapas de um vídeo deram certo
+    comecados = set()
+
+    def anotar_comeco(d):
+        caminho = (d.get('info_dict') or {}).get('filepath')
+        if d['status'] == 'started' and caminho:
+            comecados.add(os.path.splitext(caminho)[0])
+
+    ydl_opts['postprocessor_hooks'] = [conversao.avisar, anotar_comeco]
+    ydl_opts['post_hooks'] = [prontos.append]
 
     # Avisa o yt-dlp exatamente onde está o Deno (sem ele, o yt-dlp procuraria só no PATH do sistema)
     if binario_deno:
@@ -911,11 +1040,14 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     # antes de ser usado e fica guardado no cache, então só é baixado uma vez por versão)
     ydl_opts['remote_components'] = ['ejs:github']
 
+    # Recusa transmissões ao vivo (na playlist e na fila, quem faz isso é o 'PausaEntreVideos', logo abaixo)
+    ydl_opts['match_filter'] = recusar_ao_vivo
+
     # Intervalo entre downloads seguidos: espaça os pedidos para não sobrecarregar os servidores (veja 'PausaEntreVideos')
     # Fica de fora do download único e do primeiro link da fila, para não atrasar o uso normal
     if baixar_playlist:
-        # Na playlist, os arquivos de cada vídeo começam pelo número dele na lista (ex: "007 - ")
-        molde_existente = lambda info: os.path.join(glob.escape(pasta_playlist), f"{info.get('playlist_index') or 0:03d} - *")
+        # Usa o nome completo do vídeo, e não só o número: num canal com várias abas, cada aba tem o seu "001 - "
+        molde_existente = lambda info: glob.escape(os.path.splitext(ydl.prepare_filename(info))[0]) + ".*"
         ydl_opts['match_filter'] = PausaEntreVideos(hook_progresso, molde_existente)
     elif pausar_antes:
         molde_existente = lambda info: glob.escape(os.path.join(temp_dir, nome_temporario)) + ".*"
@@ -981,24 +1113,33 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
     ydl_opts['final_ext'] = extensao_do_formato(formato)
 
     # Evita exibir a URL bruta no terminal para proteger tokens/links privado
-    print(f"[*] Preparando para baixar mídia ({tipo} - {formato})...")
+    escrever_terminal(f"[*] Preparando para baixar mídia ({tipo} - {formato})...")
 
     # Ao continuar um vídeo em pedaços, apaga os pedaços que ficaram pela metade na pausa, para serem baixados de novo
     # (o yt-dlp não conseguia retomá-los e pulava esses trechos do vídeo). Os pedaços completos são mantidos
     pedacos = os.path.join(glob.escape(pasta_playlist), "*") if baixar_playlist else glob.escape(os.path.join(temp_dir, nome_temporario)) + "*"
     
     for pedaco in glob.glob(pedacos + "-Frag*.part"):
-        os.remove(pedaco)
+        try:
+            os.remove(pedaco)
+        except OSError as erro_pedaco:    # Ex: antivírus lendo o arquivo no Windows, não vale perder o download por isso
+            registrar_erro("remover_pedaco", erro_pedaco)
 
     # Inicializa o yt-dlp com as configurações preparadas e dispara o download
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.add_post_processor(etapa_final)    # Roda depois que o download (e a junção de imagem e som) termina
             info = ydl.extract_info(url, download=True)
+    except Exception as erro_motor:
+        # O motor baixado tem um arquivo estragado (ex: por uma queda de energia): apaga, e na próxima abertura o Crimson usa o embutido
+        estragado = isinstance(erro_motor, (ImportError, SyntaxError, RecursionError)) or "bad marshal data" in str(erro_motor)
+        if estragado and not HA_OUTRA_INSTANCIA:
+            shutil.rmtree(path_yt_dlp, ignore_errors=True)
+        raise
     finally:
         conversao.encerrar()  # Também em caso de erro ou cancelamento no meio da conversão
 
-    print("[*] Download concluído com sucesso")
+    escrever_terminal("[*] Download concluído com sucesso")
 
     # Devolve os arquivos finais (já convertidos ou mesclados) que ficaram na pasta temporária
     if baixar_playlist:
@@ -1006,8 +1147,12 @@ def baixar_midia(url, tipo, formato, hook_progresso, nome_temporario, qualidade=
         for mensagem in falhas:
             if "No space left on device" in mensagem or "not enough space on the disk" in mensagem:
                 raise OSError(errno.ENOSPC, mensagem)
+
+        # Sem internet, nem a lista de vídeos pôde ser lida: a janela pausa e guarda o que já baixou
+        if info is None and falhas and classificar_erro(falhas[-1]) == "erro_conexao":
+            raise RuntimeError(falhas[-1])
         try:
-            return arquivos_da_playlist(pasta_playlist)
+            return arquivos_da_playlist(pasta_playlist, prontos, comecados, extensao_do_formato(formato))
         except FileNotFoundError:
             # Nenhum vídeo deu certo: mostra o primeiro erro do yt-dlp, que explica melhor o motivo
             if falhas:

@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import os               # Biblioteca para interagir com o sistema operacional (navegar entre pastas, verificar se um arquivo existe, criar pastas e ler variáveis)
-import json             # Usado para ler a resposta do GitHub com a versão mais recente do yt-dlp
+import json             # Usado para ler a resposta do PyPI com a versão mais recente do yt-dlp
+import hashlib          # Confere se o arquivo baixado é idêntico ao publicado (SHA-256)
 import glob             # Para manipulação dos caminhos dos arquivos, além de ajudar na exclusão dos arquivos residuais
 import threading        # Biblioteca para criar rotinas em segundo plano (evita que a tela trave)
 import time             # Controle de intervalos e throttling para manter a UI leve
@@ -22,7 +23,7 @@ from PySide6.QtCore import Qt, QSize, Signal, QObject, QEvent, QStandardPaths, Q
 from PySide6.QtGui import QIcon, QCursor, QAction, QFont, QFontMetrics
 
 from crimson import VERSAO_APP, TITULO_JANELA
-from crimson.config import EM_FLATPAK, lib_dir, temp_dir, registrar_erro
+from crimson.config import SISTEMA, EM_FLATPAK, lib_dir, temp_dir, registrar_erro
 from crimson.estado import estado
 from crimson.temas import TEMAS, VIDRO_TEMAS, aplicar_paleta_global, estilo_lista_dropdown, estilo_desativado, gradiente_plasma
 from crimson.aero import SEM_FUNDO, SEM_FUNDO_CARD, vestir_vidro
@@ -31,7 +32,7 @@ from crimson.icones import caminho_icons, carregar_icone_tematico
 from crimson.motor import (
     yt_dlp, DownloadPausado, baixar_midia, preparar_motor, encerrar_processos_filhos, erro_disco_cheio, classificar_erro, espaco_livre,
     limpar_temp_antigo, EstimadorTempo, formatar_tempo, extensao_do_formato, FORMATOS_AUDIO, FORMATOS_VIDEO,
-    QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA
+    QUALIDADES_AUDIO, QUALIDADES_VIDEO, HA_OUTRA_INSTANCIA, versao_em_numeros
 )
 from crimson.widgets import ComboBoxModerno, BarraProgressoModerna, LabelProgresso, WidgetFundoCrimson
 from crimson.dialogos import (
@@ -42,10 +43,13 @@ from crimson.dialogos import (
 RE_ANSI_ESCAPE = re.compile(r'\x1b\[[0-9;]*[mK]')
 RE_ESPACO_VELOCIDADE = re.compile(r'(?<=\d)(?=[a-zA-Z])')
 
-def versao_em_numeros(versao):
-    # Transforma "2026.07.23" em (2026, 7, 23) para comparar versões número por número
-    # (as partes que não são números, como "dev0", são ignoradas)
-    return tuple(int(parte) for parte in versao.split('.') if parte.isdigit())
+def fechar_sem_escolher(caixa):
+
+    # O Qt trata o 'X' e a tecla Esc como um clique no botão de recusar, que nos avisos de disco cheio e de falha ao mover
+    # é o "Finalizar" (e ele apaga o download). Este botão invisível recebe o 'X' e o Esc no lugar dele
+    botao_fechar = caixa.addButton(QMessageBox.StandardButton.Close)
+    botao_fechar.hide()
+    caixa.setEscapeButton(botao_fechar)
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Ponte de Sinais Assíncronos (Thread-Safe UI Updates) ---
@@ -61,10 +65,7 @@ class SinaisDownload(QObject):
     progresso = Signal(float, str)
     etapa_conversao = Signal()
     etapa_download = Signal()
-    disco_cheio = Signal()
-    falha_mover = Signal(str)
-    sucesso = Signal(str, str)
-    erro = Signal(str)
+    terminou = Signal(object, object, object)  # (evento do download, função da janela que mostra o resultado, dados dela)
 
 # --------------------------------------------------------------------------------------------------------------------
 # --- Janela Principal do Aplicativo ---
@@ -93,10 +94,7 @@ class JanelaCrimson(QMainWindow):
         self.sinais.progresso.connect(self.set_progresso_ui)
         self.sinais.etapa_conversao.connect(self.bloquear_pausa_na_conversao)
         self.sinais.etapa_download.connect(self.liberar_pausa_no_download)
-        self.sinais.disco_cheio.connect(self.avisar_disco_cheio)
-        self.sinais.falha_mover.connect(self.avisar_falha_mover)
-        self.sinais.sucesso.connect(self.finalizar_com_sucesso)
-        self.sinais.erro.connect(self.finalizar_com_erro)
+        self.sinais.terminou.connect(self.ao_terminar)
 
         # Controle de sincronismo de threads de download
         self._thread_download = None
@@ -117,7 +115,8 @@ class JanelaCrimson(QMainWindow):
         self._em_conversao = False
 
         # Arquivos já baixados que ainda precisam ser movidos para o destino (usado ao retomar após disco cheio)
-        self._arquivos_pendentes = []
+        # None = o download ainda não terminou | lista vazia = tudo já foi movido
+        self._arquivos_pendentes = None
 
         # Arquivamento Sequencial: posição do link atual na fila e links que falharam
         self._indice_fila = 0
@@ -130,9 +129,6 @@ class JanelaCrimson(QMainWindow):
         # Vídeos entregues em formato ou tamanho diferente do pedido: os do link atual e a soma de todos os links da fila
         self._ressalvas_atuais = []
         self._ressalvas = []
-
-        # Downloads cancelados enquanto a thread ainda terminava: a própria thread apaga os temporários ao sair
-        self._limpar_ao_sair = set()
 
         # Apaga restos de downloads antigos (ex: de uma queda de energia) que ficaram na pasta temporária
         # Com outra janela do Crimson aberta, não mexe: os arquivos podem ser de um download pausado nela
@@ -191,7 +187,9 @@ class JanelaCrimson(QMainWindow):
             geometria_disponivel = tela.availableGeometry()
             pos_x = geometria_disponivel.x() + (geometria_disponivel.width() - self.width()) // 2
             pos_y = geometria_disponivel.y() + (geometria_disponivel.height() - self.height()) // 2
-            self.move(pos_x, pos_y)
+            
+            # Em telas muito baixas, a conta daria uma posição acima do topo, e a barra de título ficaria fora da tela
+            self.move(max(pos_x, geometria_disponivel.x()), max(pos_y, geometria_disponivel.y()))
 
     def construir_ui(self):
         self.widget_central = WidgetFundoCrimson(self)
@@ -237,7 +235,6 @@ class JanelaCrimson(QMainWindow):
         self.botao_sequencial.setIconSize(QSize(24, 24))
         self.botao_sequencial.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.botao_sequencial.clicked.connect(self.abrir_sequencial)
-        self.botao_sequencial.setToolTip(DICIONARIO_IDIOMAS["seq_titulo"][estado.idioma_atual])
         layout_topo.addWidget(self.botao_sequencial)
 
         self.botao_plataformas = QPushButton()
@@ -428,6 +425,7 @@ class JanelaCrimson(QMainWindow):
         layout_principal.addWidget(self.frame_controles, alignment=Qt.AlignmentFlag.AlignCenter)
 
         layout_raiz.addWidget(self.container_principal)
+        self.atualizar_nomes_acessiveis()
 
     # ------------------------------------------------------------------
     # --- Menu de Contexto (Botão Direito na Barra de URL) ---
@@ -498,17 +496,35 @@ class JanelaCrimson(QMainWindow):
         self.lbl_card_audio.setText(DICIONARIO_IDIOMAS["titulo_card_audio"][estado.idioma_atual])
         self.lbl_card_video.setText(DICIONARIO_IDIOMAS["titulo_card_video"][estado.idioma_atual])
 
-        if estado.estado_download == "parado":
-            self.botao_baixar_audio.setText(DICIONARIO_IDIOMAS["cor_botao_audio"][estado.idioma_atual])
-            self.botao_baixar_video.setText(DICIONARIO_IDIOMAS["cor_botao_video"][estado.idioma_atual])
+        self.botao_baixar_audio.setText(DICIONARIO_IDIOMAS["cor_botao_audio"][estado.idioma_atual])
+        self.botao_baixar_video.setText(DICIONARIO_IDIOMAS["cor_botao_video"][estado.idioma_atual])
+
+        # Com um download em andamento, o botão que o iniciou continua mostrando "Preparando...", já no idioma novo
+        if estado.estado_download != "parado":
+            botao_ativo = self.botao_baixar_audio if estado.tipo_atual == 'audio' else self.botao_baixar_video
+            botao_ativo.setText(DICIONARIO_IDIOMAS["btn_baixar_inativo"][estado.idioma_atual])
 
         self.atualizar_dropdowns_qualidade()
-        self.botao_sequencial.setToolTip(DICIONARIO_IDIOMAS["seq_titulo"][estado.idioma_atual])
-        if estado.fila_urls and estado.estado_download == "parado":
+        self.atualizar_nomes_acessiveis()
+        if estado.fila_urls:
             self.atualizar_modo_sequencial()  # Reescreve o aviso da barra de URL no idioma novo
 
         if self.dialogo_plataformas and self.dialogo_plataformas.isVisible():
             self.dialogo_plataformas.atualizar_textos_e_tema()
+
+    def atualizar_nomes_acessiveis(self):
+
+        # Os botões só com ícone não têm texto, então este nome é o que os leitores de tela falam ao chegar neles
+        # A engrenagem usa os nomes das três abas que ela abre (ex: "Sistema, Avançado, Sobre")
+        abas = [DICIONARIO_IDIOMAS[chave][estado.idioma_atual] for chave in ("aba_sistema", "aba_avancado", "aba_sobre")]
+        self.botao_config.setAccessibleName(", ".join(abas))
+        self.botao_sequencial.setAccessibleName(DICIONARIO_IDIOMAS["seq_titulo"][estado.idioma_atual])
+        self.botao_sequencial.setToolTip(DICIONARIO_IDIOMAS["seq_titulo"][estado.idioma_atual])
+        self.entrada_url.setAccessibleName(DICIONARIO_IDIOMAS["instrucao_ready"][estado.idioma_atual])
+        self.botao_plataformas.setAccessibleName(DICIONARIO_IDIOMAS["plataformas_titulo"][estado.idioma_atual])
+        self.botao_pausar.setAccessibleName(DICIONARIO_IDIOMAS["btn_pausar"][estado.idioma_atual])
+        self.botao_continuar.setAccessibleName(DICIONARIO_IDIOMAS["btn_continuar"][estado.idioma_atual])
+        self.botao_excluir.setAccessibleName(DICIONARIO_IDIOMAS["msg_excluir_titulo"][estado.idioma_atual])
 
     def atualizar_dropdowns_qualidade(self):
 
@@ -1072,18 +1088,15 @@ class JanelaCrimson(QMainWindow):
             if resposta != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
-            estado.estado_download = "cancelado"
-            if self._evento_cancelar_atual:
-                self._evento_cancelar_atual.set()
-            self.hide()  # Some da tela na hora, o encerramento abaixo pode demorar um pouco no Windows
-            encerrar_processos_filhos()
-            # Espera o download parar (no máximo 2 s, com a janela já escondida), para ele não recriar o que for apagado
-            if self._thread_download:
-                self._thread_download.join(timeout=2)
-            self._remover_arquivos_residuais()
-        else:
-            self.hide()
-            encerrar_processos_filhos()
+            self.hide()  # Some da tela na hora, o encerramento abaixo pode demorar um pouco
+            self.cancelar_download()
+        self.hide()
+
+        # Espera o download parar e ser apagado (no máximo 2 s, com a janela já escondida)
+        # Vale também para um download excluído logo antes de fechar, que ainda estava terminando
+        if self._thread_encerrar:
+            self._thread_encerrar.join(timeout=2)
+            self._remover_arquivos_residuais()  # Se a thread ficou presa (ex: site que não responde), apaga assim mesmo
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
@@ -1101,7 +1114,7 @@ class JanelaCrimson(QMainWindow):
 
         """
         Atualiza o motor yt-dlp em segundo plano:
-        1. Pergunta ao GitHub qual é a última versão OFICIAL (release) do yt-dlp
+        1. Pergunta ao PyPI (o repositório oficial de pacotes do Python) qual é a última versão do yt-dlp, no máximo 1 vez por dia
         2. Se a versão em uso já for igual ou mais nova, não baixa nada
         3. Se houver versão nova, baixa para a pasta 'yt-dlp-novo' (a janela continua livre para uso)
         A versão nova só entra em uso na próxima vez que o Crimson abrir (ver o início do motor.py),
@@ -1114,29 +1127,40 @@ class JanelaCrimson(QMainWindow):
             print("[*] Outra janela do Crimson está aberta, a atualização do motor fica por conta dela")
             return
 
+        # Só consulta 1 vez a cada 24 horas: a data de modificação deste arquivo marca a última consulta
+        # (se ela estiver no futuro, o relógio do PC voltou no tempo, então consulta mesmo assim)
+        arquivo_consulta = os.path.join(lib_dir, "ultima-consulta.txt")
+        
+        if os.path.exists(arquivo_consulta) and 0 <= time.time() - os.path.getmtime(arquivo_consulta) < 24 * 60 * 60:
+            return
+
         caminho_zip = os.path.join(lib_dir, "yt-dlp-update.zip")
         pasta_staging = os.path.join(lib_dir, "yt-dlp-staging")
         cabecalho = {'User-Agent': f'Mozilla/5.0 (compatible; Crimson-Downloader/{VERSAO_APP})'}
         try:
             print("[*] Verificando atualizações de segurança (Motor yt-dlp)")
 
-            # Última versão oficial publicada no GitHub (ex: "2026.07.23")
-            req_versao = urllib.request.Request(
-                "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", headers=cabecalho
-            )
+            # Última versão oficial publicada no PyPI (ex: "2026.7.23")
+            limite_bytes = 50 * 1024 * 1024  # Limite de segurança de 50 MB
+            req_versao = urllib.request.Request("https://pypi.org/pypi/yt-dlp/json", headers=cabecalho)
+            
             with urllib.request.urlopen(req_versao, timeout=5) as resposta:
-                versao_nova = json.loads(resposta.read().decode('utf-8'))["tag_name"]
+                dados = json.loads(resposta.read(limite_bytes))
+            versao_nova = dados["info"]["version"]
+
+            # Marca a consulta só depois da resposta: quem abriu o Crimson sem internet tenta de novo na próxima abertura
+            with open(arquivo_consulta, 'w', encoding='utf-8') as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S"))
 
             #Compara número por número (ex: (2026, 7, 23) com a versão em uso)
             if versao_em_numeros(yt_dlp.version.__version__) >= versao_em_numeros(versao_nova):
                 print("[*] Motor yt-dlp já está atualizado")
                 return
 
-            # Há versão nova: baixa o ZIP dela
-            req = urllib.request.Request(
-                f"https://github.com/yt-dlp/yt-dlp/archive/refs/tags/{versao_nova}.zip", headers=cabecalho
-            )
-            limite_bytes = 50 * 1024 * 1024  # Limite de segurança de 50 MB
+            # Há versão nova: baixa o '.whl' dela (é um arquivo ZIP com outro nome)
+            pacote = next(arquivo for arquivo in dados["urls"] if arquivo["filename"].endswith(".whl"))
+            req = urllib.request.Request(pacote["url"], headers=cabecalho)
+            sha256 = hashlib.sha256()
             total_lido = 0
             with urllib.request.urlopen(req, timeout=5) as response, open(caminho_zip, 'wb') as out_file:
                 while True:
@@ -1146,9 +1170,14 @@ class JanelaCrimson(QMainWindow):
                     total_lido += len(chunk)
                     if total_lido > limite_bytes:
                         raise ValueError("Arquivo de atualização excedeu o limite máximo de segurança.")
+                    sha256.update(chunk)
                     out_file.write(chunk)
 
-            # Validação de integridade e proteção contra Path Traversal antes de substituir o motor
+            # O SHA-256 é a "impressão digital" do arquivo, se um único byte mudou no caminho, ela sai diferente
+            if sha256.hexdigest() != pacote["digests"]["sha256"]:
+                raise ValueError("O arquivo de atualização não é idêntico ao publicado (SHA-256 diferente).")
+
+            # Proteção contra Path Traversal antes de substituir o motor
             shutil.rmtree(pasta_staging, ignore_errors=True)
             os.makedirs(pasta_staging, exist_ok=True)
             staging_abs = os.path.abspath(pasta_staging)
@@ -1158,21 +1187,15 @@ class JanelaCrimson(QMainWindow):
                     destino_membro = os.path.abspath(os.path.join(pasta_staging, membro))
                     if not destino_membro.startswith(staging_abs + os.sep) and destino_membro != staging_abs:
                         raise ValueError(f"Caminho inseguro detectado no arquivo ZIP: {membro}")
-                arquivo_corrompido = zip_ref.testzip()
-                if arquivo_corrompido is not None:
-                    raise zipfile.BadZipFile(f"Arquivo corrompido dentro do ZIP: {arquivo_corrompido}")
                 zip_ref.extractall(pasta_staging)
 
-            # O ZIP de uma versão traz tudo dentro de uma pasta chamada "yt-dlp-<versão>"
-            novo_motor = os.path.join(pasta_staging, f"yt-dlp-{versao_nova}")
-            init_ytdlp = os.path.join(novo_motor, "yt_dlp", "__init__.py")
-            if not os.path.isfile(init_ytdlp):
+            if not os.path.isfile(os.path.join(pasta_staging, "yt_dlp", "__init__.py")):
                 raise FileNotFoundError("Estrutura do motor yt-dlp inválida após extração.")
 
             # Guarda em 'yt-dlp-novo': o motor.py troca pelo atual na próxima abertura do Crimson
             path_novo = os.path.join(lib_dir, "yt-dlp-novo")
             shutil.rmtree(path_novo, ignore_errors=True)
-            os.replace(novo_motor, path_novo)
+            os.replace(pasta_staging, path_novo)
 
             print(f"[*] Motor yt-dlp {versao_nova} baixado, será usado na próxima abertura do Crimson")
         except Exception as e:
@@ -1190,9 +1213,14 @@ class JanelaCrimson(QMainWindow):
 
     # ------------------------------------------------------------------
     # --- Lógica de Download, Progresso e Controles ---
-    def atualizar_progresso(self, d, evento_cancelar=None):
+    def atualizar_progresso(self, d, evento_cancelar):
 
-        if estado.estado_download in ("pausado", "cancelado") or (evento_cancelar and evento_cancelar.is_set()):
+        # Se todos os bytes já chegaram, deixa o yt-dlp dar o nome final ao arquivo e interrompe no aviso seguinte
+        # (com o '.part' completo, o Continuar pediria ao site um pedaço que não existe e falharia com o erro 416)
+        total_exato = d.get('total_bytes')
+        completo = d['status'] == 'downloading' and total_exato and (d.get('downloaded_bytes') or 0) >= total_exato
+
+        if evento_cancelar.is_set() and not completo:
             raise DownloadPausado("Download interrompido pelo usuário.")
 
         if d['status'] == 'downloading':
@@ -1238,9 +1266,10 @@ class JanelaCrimson(QMainWindow):
 
                 prefixo = self.prefixo_progresso(d.get('info_dict') or {})
 
+                # O \u200e (invisível) evita que o árabe, o persa e o urdu mostrem a unidade antes do número ("MiB/s 3.25")
                 texto = (
                     f"{prefixo}{DICIONARIO_IDIOMAS['progresso_baixando'][estado.idioma_atual]}: {percentual_float:.1f}%   |   "
-                    f"{DICIONARIO_IDIOMAS['progresso_vel'][estado.idioma_atual]}: {velocidade}   |   "
+                    f"{DICIONARIO_IDIOMAS['progresso_vel'][estado.idioma_atual]}: \u200e{velocidade}   |   "
                     f"{DICIONARIO_IDIOMAS['progresso_tempo'][estado.idioma_atual]}: {eta}"
                 )
                 self.sinais.progresso.emit(percentual_float, texto)
@@ -1300,7 +1329,7 @@ class JanelaCrimson(QMainWindow):
         if modo_fila and estado.fila_proximo >= len(estado.fila_urls):
             estado.fila_proximo = 0
         url = estado.fila_urls[estado.fila_proximo] if modo_fila else self.entrada_url.text().strip()
-        if not url or not url.startswith(("http://", "https://")):
+        if not url or not url.lower().startswith(("http://", "https://")):
             QMessageBox.warning(
                 self,
                 DICIONARIO_IDIOMAS["msg_aviso_titulo"][estado.idioma_atual],
@@ -1369,6 +1398,11 @@ class JanelaCrimson(QMainWindow):
             if not caminho_completo.lower().endswith(f".{extensao}"):
                 caminho_completo += f".{extensao}"
 
+                # A janela perguntou sobre o nome sem a extensão, então o usuário não confirmou a troca deste arquivo
+                if os.path.exists(caminho_completo):
+                    pasta, nome = os.path.split(caminho_completo)
+                    caminho_completo = self.caminho_disponivel(pasta, os.path.splitext(nome)[0], f".{extensao}")
+
         # Se o arquivo já existia, o próprio diálogo já pediu a confirmação de substituição ao usuário,
         # e o arquivo antigo será substituído quando o download terminar (ver mover_para_destino)
 
@@ -1415,7 +1449,8 @@ class JanelaCrimson(QMainWindow):
         self._ultima_velocidade = "--"
         self._estimador.recomecar()
         self._em_conversao = False
-        self._arquivos_pendentes = []
+        self._arquivos_pendentes = None
+        self._prontos = []    # Vídeos da playlist que já terminaram (continua valendo depois de uma pausa)
         self._ressalvas_atuais = []
 
         self.botao_pausar.setEnabled(True)
@@ -1430,13 +1465,13 @@ class JanelaCrimson(QMainWindow):
         thread_antiga = self._thread_download
         nova_thread = threading.Thread(
             target=self.thread_download,
-            args=(evento_cancelar, thread_antiga),
+            args=(evento_cancelar, thread_antiga, self._thread_encerrar),
             daemon=True
         )
         self._thread_download = nova_thread
         nova_thread.start()
 
-    def thread_download(self, evento_cancelar=None, thread_anterior=None):
+    def thread_download(self, evento_cancelar, thread_anterior, thread_encerrar):
 
         # Nome deste download na pasta temporária, guardado agora porque o estado pode mudar enquanto a thread roda
         nome_temporario = estado.nome_temporario_atual
@@ -1450,23 +1485,23 @@ class JanelaCrimson(QMainWindow):
 
             # Se um download acabou de ser excluído, espera o encerramento do FFmpeg dele terminar,
             # senão o FFmpeg deste download novo poderia ser encerrado junto
-            if self._thread_encerrar is not None:
-                self._thread_encerrar.join()
+            if thread_encerrar is not None:
+                thread_encerrar.join()
 
             # Clicou em "baixar" logo depois de colar: deixa a preparação do yt-dlp terminar (menos de meio segundo)
             # Os dois trabalhando ao mesmo tempo demorariam mais
             if self._thread_preparo is not None:
                 self._thread_preparo.join()
 
-            if evento_cancelar and evento_cancelar.is_set():
+            if evento_cancelar.is_set():
                 return
 
             # Se o download já tinha terminado e só faltou mover os arquivos (ex: disco cheio no destino),
             # ao continuar não baixa de novo: vai direto para a mudança dos arquivos que sobraram
-            if not self._arquivos_pendentes:
+            if self._arquivos_pendentes is None:
                 falhas = []
                 ressalvas = []
-                self._arquivos_pendentes = baixar_midia(
+                arquivos = baixar_midia(
                     estado.url_atual,
                     estado.tipo_atual,
                     estado.formato_atual,
@@ -1477,63 +1512,74 @@ class JanelaCrimson(QMainWindow):
                     falhas=falhas,
                     # Na fila, a partir do segundo link há uma pausa aleatória antes de baixar (espaça os pedidos)
                     pausar_antes=bool(estado.fila_urls) and self._indice_fila > 0,
-                    ressalvas=ressalvas
+                    ressalvas=ressalvas,
+                    prontos=self._prontos
                 )
+                # Se este download foi excluído e outro já começou, não mexe nos dados do novo
+                if nome_temporario != estado.nome_temporario_atual:
+                    return
+                self._arquivos_pendentes = arquivos
                 self._ressalvas_atuais = ressalvas
                 # Playlist: guarda quantos vídeos falharam e o total, para o resumo no final
                 self._falhas_playlist = falhas
                 self._total_playlist = len(self._arquivos_pendentes) + len(falhas)
-            if not (evento_cancelar and evento_cancelar.is_set()) and estado.estado_download != "cancelado":
 
-                # Move um arquivo por vez e só o tira da lista depois de movido com sucesso
-                # 'pendentes' guarda a lista DESTE download (se um novo download começar, ele cria outra lista)
-                movendo = True
-                pendentes = self._arquivos_pendentes
-                # Durante a cópia o botão de pausa fica desativado (como na conversão): pausar no meio do último
-                # arquivo faria o "Continuar" baixar tudo de novo, pois não sobraria nada na lista
+            # Move um arquivo por vez e só o tira da lista depois de movido com sucesso
+            # 'pendentes' guarda a lista deste download (se um novo download começar, ele cria outra lista)
+            movendo = True
+            pendentes = self._arquivos_pendentes
+            #
+            #  Durante a cópia o botão de pausa fica desativado, como na conversão
+            if not evento_cancelar.is_set():
                 self.sinais.etapa_conversao.emit()
-                while pendentes:
-                    # Pausou ou cancelou durante a cópia: para aqui, e os arquivos que faltam continuam na lista
-                    # (ao clicar em Continuar, a próxima thread move só o que sobrou, sem baixar de novo)
-                    if evento_cancelar and evento_cancelar.is_set():
-                        return
-                    arquivo_final, titulo = pendentes[0]
-                    self.mover_para_destino(arquivo_final, self.definir_destino(arquivo_final, titulo))
-                    pendentes.pop(0)
-
-                # Confere de novo: o último arquivo pode ter terminado de copiar depois de um cancelamento
-                # (se foi só uma pausa, tudo já foi movido, então o download termina normalmente)
-                if estado.estado_download == "cancelado":
+            while pendentes:
+                # Pausou ou cancelou: para aqui, e os arquivos que faltam continuam na lista
+                # (ao clicar em Continuar, a próxima thread move só o que sobrou, sem baixar de novo)
+                if evento_cancelar.is_set():
                     return
-                self._remover_arquivos_residuais()
-                self.sinais.sucesso.emit(estado.tipo_atual, estado.formato_atual)
+                arquivo_final, titulo = pendentes[0]
+                self.mover_para_destino(arquivo_final, self.definir_destino(arquivo_final, titulo), evento_cancelar)
+                pendentes.pop(0)
+
+            self._remover_arquivos_residuais(nome_temporario)
+            self.sinais.terminou.emit(evento_cancelar, self.finalizar_com_sucesso, (estado.tipo_atual, estado.formato_atual))
         except DownloadPausado:
             pass
         except Exception as e:
 
             # Disco cheio: em vez de falhar, pausa o download (mantendo os arquivos parciais) e avisa o usuário
-            if erro_disco_cheio(e) and not (evento_cancelar and evento_cancelar.is_set()) and estado.estado_download != "cancelado":
-                estado.estado_download = "pausado"
-                self.sinais.disco_cheio.emit()
+            if erro_disco_cheio(e):
+                self.sinais.terminou.emit(evento_cancelar, self.avisar_disco_cheio, ())
                 return
 
             # Erro ao mover o arquivo pronto (ex: arquivo de destino aberto em outro programa, pendrive removido):
             # o download já terminou, então em vez de apagar tudo, pausa e deixa o usuário tentar de novo
-            if movendo and not (evento_cancelar and evento_cancelar.is_set()) and estado.estado_download != "cancelado":
+            if movendo:
                 registrar_erro("mover_para_destino", e)
-                estado.estado_download = "pausado"
                 # Só o motivo do erro vai para o aviso, sem os caminhos dos arquivos (um título com "premium",
                 # por exemplo, enganaria a escolha da explicação)
-                self.sinais.falha_mover.emit(e.strerror if isinstance(e, OSError) and e.strerror else str(e))
+                motivo = e.strerror if isinstance(e, OSError) and e.strerror else str(e)
+                self.sinais.terminou.emit(evento_cancelar, self.avisar_pausa_forcada, (motivo,))
                 return
+
+            # A internet caiu no meio do download: pausa e guarda o que já baixou, em vez de apagar tudo
+            # (na fila, o link é anotado como falha e ela segue para o próximo, como sempre)
             registrar_erro("thread_download", e)
-            if not (evento_cancelar and evento_cancelar.is_set()) and estado.estado_download != "cancelado":
-                self.sinais.erro.emit(str(e))
-        finally:
-            # Download cancelado enquanto esta thread ainda terminava: agora que ela parou, apaga os temporários
-            if nome_temporario in self._limpar_ao_sair:
-                self._limpar_ao_sair.discard(nome_temporario)
-                self._remover_arquivos_residuais(nome_temporario)
+            comecou = glob.glob(glob.escape(os.path.join(temp_dir, nome_temporario)) + "*")    # Sem o ponto, vale também para a subpasta da playlist
+            
+            # (o erro 416 fica de fora: o arquivo parcial já está completo, e o Continuar falharia para sempre)
+            if comecou and not estado.fila_urls and classificar_erro(e) == "erro_conexao" and "HTTP Error 416" not in str(e):
+                self.sinais.terminou.emit(evento_cancelar, self.avisar_pausa_forcada, (str(e),))
+            else:
+                self.sinais.terminou.emit(evento_cancelar, self.finalizar_com_erro, (str(e),))
+
+    def ao_terminar(self, evento_cancelar, mostrar_resultado, dados):
+
+        # Recebe o resultado de toda thread de download. Pausar, excluir e fechar "ligam" o evento do download:
+        # se ele já está ligado, o usuário clicou antes de este aviso chegar, então o aviso é ignorado
+        # (depois de uma pausa nada se perde: ao clicar em Continuar, a nova thread chega ao mesmo resultado)
+        if not evento_cancelar.is_set():
+            mostrar_resultado(*dados)
 
     def definir_destino(self, arquivo_final, titulo):
 
@@ -1556,7 +1602,14 @@ class JanelaCrimson(QMainWindow):
         # O Linux e o Windows aceitam nomes de no máximo 255 bytes. Corto o título em 150 bytes
         # (letras como 'ã' ou '語' ocupam mais de 1 byte), sobrando espaço para "(01) ", " (2)" e a extensão
         # O 'ignore' descarta um caractere que tenha ficado cortado pela metade
-        nome_limpo = nome_limpo.encode('utf-8')[:150].decode('utf-8', 'ignore').strip() or "Crimson"
+        nome_limpo = nome_limpo.encode('utf-8', 'ignore')[:150].decode('utf-8', 'ignore').strip()
+
+        # Um ponto no começo deixaria o arquivo oculto no Linux
+        nome_limpo = nome_limpo.lstrip(". ") or "Crimson"
+
+        # No Windows, nomes como "CON", "AUX" e "NUL" pertencem ao sistema e não podem ser usados em arquivos
+        if SISTEMA == 'Windows' and re.match(r'(con|prn|aux|nul|com\d|lpt\d)(\.|$)', nome_limpo, re.IGNORECASE):
+            nome_limpo = f"_{nome_limpo}"
         extensao = os.path.splitext(arquivo_final)[1]
 
         # Na fila, o nome ganha a posição do link, ex: "(01) Título", para os arquivos ficarem na ordem colada
@@ -1574,23 +1627,46 @@ class JanelaCrimson(QMainWindow):
             contador += 1
         return destino
 
-    def mover_para_destino(self, arquivo_final, destino):
+    def mover_para_destino(self, arquivo_final, destino, evento_cancelar):
 
         # Leva o arquivo pronto da pasta temporária para o destino final (escolhido pelo usuário ou montado pelo título)
         try:
             # Troca instantânea quando os dois locais estão no mesmo disco (e substitui o arquivo, se ele já existir)
             os.replace(arquivo_final, destino)
+            return
         except OSError:
-            # Discos diferentes ou pasta do sandbox: copia o conteúdo e só depois apaga o temporário
-            try:
-                shutil.copyfile(arquivo_final, destino)
-            except OSError:
-                # Cópia interrompida (ex: disco cheio): apaga o pedaço copiado para não deixar um arquivo quebrado
-                # no destino, mantendo o original na pasta temporária para tentar de novo
-                if os.path.exists(destino):
-                    os.remove(destino)
-                raise
+            pass    # Discos diferentes ou pasta do sandbox: copia, como está abaixo
+
+        # A cópia usa um nome provisório na pasta de destino e só recebe o nome final quando está completa
+        # Assim, se algo der errado no meio, não sobra um arquivo cortado e o arquivo antigo do usuário continua inteiro
+        provisorio = self.caminho_disponivel(os.path.dirname(destino), os.path.basename(arquivo_final), ".part")
+
+        # No Flatpak, o "Salvar como" só libera exatamente o arquivo escolhido, então lá a cópia vai direto para ele
+        if EM_FLATPAK and not estado.pasta_destino_atual:
+            provisorio = destino
+        try:
+            with open(arquivo_final, 'rb') as origem, open(provisorio, 'wb') as copia:
+                while bloco := origem.read(4 * 1024 * 1024):    # 4 MB por vez, para poder parar no meio
+                    if evento_cancelar.is_set():
+                        raise DownloadPausado("Cópia interrompida pelo usuário.")
+                    copia.write(bloco)
+
+            # A cópia pode demorar: se outra janela do Crimson criou um arquivo com este nome nesse meio tempo, escolhe outro
+            if estado.pasta_destino_atual:
+                nome, extensao = os.path.splitext(os.path.basename(destino))
+                destino = self.caminho_disponivel(estado.pasta_destino_atual, nome, extensao)
+            os.replace(provisorio, destino)
+        except Exception as erro_copia:
+            # Sem permissão para abrir o próprio destino, nada foi gravado: o arquivo antigo do usuário fica como estava
+            intacto = provisorio == destino and isinstance(erro_copia, PermissionError)
+            if os.path.exists(provisorio) and not intacto:
+                os.remove(provisorio)
+            raise
+
+        try:
             os.remove(arquivo_final)
+        except OSError:
+            pass    # A limpeza no fim do download tenta de novo
 
     def finalizar_com_sucesso(self, tipo, formato):
 
@@ -1744,6 +1820,7 @@ class JanelaCrimson(QMainWindow):
         self.botao_baixar_video.setText(DICIONARIO_IDIOMAS["cor_botao_video"][estado.idioma_atual])
 
         self.container_progresso.hide()
+        self.entrada_url.setToolTip("")  # Apaga a dica "3 links" da fila que terminou
         self.entrada_url.setReadOnly(False)
         self.botao_sequencial.setEnabled(True)
 
@@ -1755,6 +1832,10 @@ class JanelaCrimson(QMainWindow):
         self.botao_continuar.setEnabled(False)
         self.botao_excluir.setEnabled(False)
         self.atualizar_icones_controles()
+
+        # Configurações abertas quando o download terminou: libera as opções que estavam bloqueadas
+        if self.dialogo_config and self.dialogo_config.isVisible():
+            self.dialogo_config.atualizar_textos_e_tema()
 
     def acionar_pausa(self):
         estado.estado_download = "pausado"
@@ -1780,7 +1861,7 @@ class JanelaCrimson(QMainWindow):
         thread_antiga = self._thread_download
         nova_thread = threading.Thread(
             target=self.thread_download,
-            args=(evento_cancelar, thread_antiga),
+            args=(evento_cancelar, thread_antiga, self._thread_encerrar),
             daemon=True
         )
         self._thread_download = nova_thread
@@ -1828,21 +1909,26 @@ class JanelaCrimson(QMainWindow):
         if self._evento_cancelar_atual:
             self._evento_cancelar_atual.set()
 
-        # Em segundo plano, porque chama programas do sistema (no Windows, o PowerShell) e a tela travaria esperando
-        self._thread_encerrar = threading.Thread(target=encerrar_processos_filhos, daemon=True)
+        # Em segundo plano, porque a thread do download pode demorar um pouco para parar e a tela travaria esperando
+        self._thread_encerrar = threading.Thread(
+            target=self.encerrar_e_limpar,
+            args=(self._thread_download, estado.nome_temporario_atual),
+            daemon=True
+        )
         self._thread_encerrar.start()
-
-        # Se a thread ainda está terminando, apagar agora seria inútil (ela poderia recriar os arquivos):
-        # ela mesma apaga os temporários ao sair. Assim a janela não precisa ficar travada esperando
-        if self._thread_download and self._thread_download.is_alive():
-            self._limpar_ao_sair.add(estado.nome_temporario_atual)
-        else:
-            self._remover_arquivos_residuais()
         self.restaurar_botoes()
 
         # A fila não é apagada ao cancelar, para o usuário poder recomeçar sem colar os links de novo
         if not estado.fila_urls:
             self.entrada_url.clear()
+
+    def encerrar_e_limpar(self, thread_download, nome_temporario):
+
+        # Encerra o FFmpeg até a thread do download parar (ele pode ter acabado de nascer) e só então apaga os temporários
+        while thread_download and thread_download.is_alive():
+            encerrar_processos_filhos()
+            thread_download.join(timeout=0.3)
+        self._remover_arquivos_residuais(nome_temporario)
 
     # ------------------------------------------------------------------
     # --- Aviso de Disco Cheio ---
@@ -1860,6 +1946,7 @@ class JanelaCrimson(QMainWindow):
         -> Finalizar: cancela o download e apaga os arquivos temporários
         """
 
+        estado.estado_download = "pausado"
         self.botao_pausar.setEnabled(False)
         self.botao_continuar.setEnabled(True)
         self.botao_excluir.setEnabled(True)
@@ -1877,6 +1964,7 @@ class JanelaCrimson(QMainWindow):
             botao_finalizar = caixa.addButton(DICIONARIO_IDIOMAS["btn_finalizar"][estado.idioma_atual], QMessageBox.ButtonRole.RejectRole)
             botao_continuar = caixa.addButton(DICIONARIO_IDIOMAS["btn_continuar"][estado.idioma_atual], QMessageBox.ButtonRole.AcceptRole)
             caixa.setDefaultButton(botao_continuar)
+            fechar_sem_escolher(caixa)
             caixa.exec()
             clicado = caixa.clickedButton()
             caixa.deleteLater()  # Depois de fechado, apaga o pop-up da memória (o laço pode abrir vários)
@@ -1893,17 +1981,20 @@ class JanelaCrimson(QMainWindow):
                 return
 
     # ------------------------------------------------------------------
-    # --- Aviso de Falha ao Mover o Arquivo Pronto ---
-    def avisar_falha_mover(self, mensagem_erro):
+    # --- Aviso de Falha ao Mover o Arquivo Pronto ou de Internet Caída ---
+    def avisar_pausa_forcada(self, mensagem_erro):
 
         """
-        Chamado quando o download terminou, mas o arquivo não pôde ir para a pasta de destino
-        (ex: arquivo com o mesmo nome aberto em um player, pendrive removido, pasta sem permissão)
-        O download fica pausado com o arquivo pronto guardado, e o usuário escolhe:
-        -> Continuar: tenta mover de novo, sem baixar outra vez
+        Chamado em dois casos em que vale a pena tentar de novo, em vez de perder o que já foi baixado:
+        -> o download terminou, mas o arquivo não pôde ir para a pasta de destino
+           (ex: arquivo com o mesmo nome aberto em um player, pendrive removido, pasta sem permissão)
+        -> a internet caiu no meio do download
+        O download fica pausado, e o usuário escolhe:
+        -> Continuar: tenta mover de novo sem baixar outra vez, ou continua o download de onde parou
         -> Finalizar: cancela e apaga os arquivos temporários
         """
 
+        estado.estado_download = "pausado"
         self.botao_pausar.setEnabled(False)
         self.botao_continuar.setEnabled(True)
         self.botao_excluir.setEnabled(True)
@@ -1923,6 +2014,7 @@ class JanelaCrimson(QMainWindow):
         botao_finalizar = caixa.addButton(DICIONARIO_IDIOMAS["btn_finalizar"][estado.idioma_atual], QMessageBox.ButtonRole.RejectRole)
         botao_continuar = caixa.addButton(DICIONARIO_IDIOMAS["btn_continuar"][estado.idioma_atual], QMessageBox.ButtonRole.AcceptRole)
         caixa.setDefaultButton(botao_continuar)
+        fechar_sem_escolher(caixa)
         caixa.exec()
         clicado = caixa.clickedButton()
         caixa.deleteLater()  # Depois de fechado, apaga o pop-up da memória

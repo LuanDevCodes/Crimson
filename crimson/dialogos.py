@@ -18,7 +18,7 @@ from crimson.config import registrar_erro, salvar_configuracoes
 from crimson.estado import estado
 from crimson.temas import TEMAS, VIDRO_TEMAS, estilo_lista_dropdown, estilo_desativado, icone_github
 from crimson.aero import SEM_FUNDO, SEM_FUNDO_CARD, FUNDO_DIALOGO, vestir_vidro
-from crimson.idiomas import idiomas_do_menu, NOMES_NATIVOS, DICIONARIO_IDIOMAS
+from crimson.idiomas import idiomas_do_menu, NOMES_NATIVOS, DICIONARIO_IDIOMAS, IDIOMAS_DIREITA_ESQUERDA
 from crimson.icones import carregar_pixmap_icone, carregar_icone_tematico
 from crimson.motor import encerrar_processos_filhos, QUALIDADES_AUDIO, QUALIDADES_VIDEO
 from crimson.widgets import ComboBoxModerno, BotaoSwitchTema, CENAS_TEMATICAS, pintar_fundo_cena
@@ -86,7 +86,9 @@ def texto_qualidade(valor, tipo):
     if valor == "melhor":
         return DICIONARIO_IDIOMAS["qualidade_melhor"][estado.idioma_atual]
     if tipo == "audio":
-        return f"{valor} kbps"
+        # O \u200e (invisível) evita que o árabe, o persa e o urdu mostrem "kbps 320"
+        marca = "\u200e" if estado.idioma_atual in IDIOMAS_DIREITA_ESQUERDA else ""
+        return f"{valor}{marca} kbps"
     return f"{valor}p"
 
 def preencher_combo_qualidade(combo, valores, tipo, valor_atual):
@@ -108,7 +110,7 @@ def preencher_combo_qualidade(combo, valores, tipo, valor_atual):
 LIMITE_FILA = 50  # Quantidade máxima de links por fila
 
 # Um link válido começa com http:// ou https:// e não tem espaços no meio
-RE_LINK_VALIDO = re.compile(r'^https?://\S+$')
+RE_LINK_VALIDO = re.compile(r'^https?://\S+$', re.IGNORECASE)
 
 def separar_links(texto):
 
@@ -116,7 +118,7 @@ def separar_links(texto):
     # e descarta os pedaços vazios, como o que sobra depois de um ';' no final
     # O ';' só separa quando vem antes de outro link, de outro ';' ou do fim do texto: alguns links
     # têm ';' no meio (ex: "...?a=1;b=2"), e esses não podem ser partidos ao meio
-    partes = re.split(r'\n|;(?=\s*(?:https?://|;|$))', texto)
+    partes = re.split(r'\n|;(?=\s*(?:https?://|;|$))', texto, flags=re.IGNORECASE)
 
     # Remove links repetidos, mantendo a ordem em que foram colados
     links = []
@@ -287,6 +289,7 @@ class DialogoSequencial(QDialog):
         self.setWindowTitle(TITULO_JANELA)  # Barra com o título fixo do app (o nome da janela já aparece no título interno)
         self.lbl_titulo.setText(DICIONARIO_IDIOMAS["seq_titulo"][estado.idioma_atual])
         self.lbl_instrucao.setText(DICIONARIO_IDIOMAS["seq_instrucao"][estado.idioma_atual].format(limite=LIMITE_FILA))
+        self.campo_links.setAccessibleName(DICIONARIO_IDIOMAS["seq_titulo"][estado.idioma_atual])
         self.campo_links.setPlaceholderText("https://...;\nhttps://...")
         self.botao_limpar_fila.setText(DICIONARIO_IDIOMAS["btn_limpar_fila"][estado.idioma_atual])
         self.botao_salvar_fila.setText(DICIONARIO_IDIOMAS["btn_salvar_fila"][estado.idioma_atual])
@@ -587,6 +590,7 @@ class DialogoConfiguracoes(QDialog):
         layout_principal.setSpacing(10)
 
         self.abas = QTabWidget()
+        self.abas.setUsesScrollButtons(False)  # Sem as setinhas: a janela alarga o necessário para as 3 abas caberem
         self.abas.tabBar().setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         layout_principal.addWidget(self.abas)
 
@@ -954,6 +958,9 @@ class DialogoConfiguracoes(QDialog):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
         if resposta == QMessageBox.StandardButton.Yes:
+            if novo_tema != estado.tema_atual:
+                self.janela_mae.widget_central.soltar_temas_anteriores()
+                self._cenas = {}    # Cenas desta janela (veja 'pintar_fundo_cena')
             estado.idioma_atual = novo_idioma
             estado.tema_atual = novo_tema
             estado.desativar_animacoes = novo_desativar_anim
@@ -979,7 +986,7 @@ class DialogoConfiguracoes(QDialog):
             # Só diz "salvo com sucesso" se o arquivo foi gravado de verdade (ex: disco cheio ou sem permissão)
             if salvou:
                 texto_sucesso = DICIONARIO_IDIOMAS["msg_sucesso_salvar_texto"].get(estado.idioma_atual, "Settings saved successfully")
-                QMessageBox.information(self, titulo_msg, texto_sucesso)
+                QMessageBox.information(self, DICIONARIO_IDIOMAS["msg_sucesso_titulo"][estado.idioma_atual], texto_sucesso)
             else:
                 caixa_mensagem(
                     self,
@@ -1015,9 +1022,12 @@ class DialogoConfiguracoes(QDialog):
         preencher_combo_qualidade(self.dropdown_qualidade_video, ["livre"] + QUALIDADES_VIDEO, "video", video_selecionado)
 
         self.label_playlist.setText(DICIONARIO_IDIOMAS["lbl_baixar_playlist"][estado.idioma_atual])
+        self.switch_playlist.setAccessibleName(DICIONARIO_IDIOMAS["lbl_baixar_playlist"][estado.idioma_atual])  # Lido pelos leitores de tela
         self.switch_playlist.update()
         self.botao_pasta.setText("  " + DICIONARIO_IDIOMAS["btn_pasta_padrao"][estado.idioma_atual])
         self.botao_limpar_pasta.setToolTip(DICIONARIO_IDIOMAS["msg_limpar_pasta_titulo"][estado.idioma_atual])
+        self.campo_pasta.setAccessibleName(DICIONARIO_IDIOMAS["btn_pasta_padrao"][estado.idioma_atual])
+        self.botao_limpar_pasta.setAccessibleName(DICIONARIO_IDIOMAS["msg_limpar_pasta_titulo"][estado.idioma_atual])
         self.botao_salvar_avancado.setText(DICIONARIO_IDIOMAS["btn_salvar_config"][estado.idioma_atual])
 
         # Durante um download (rodando ou pausado) as opções que mudam o download ficam bloqueadas,
@@ -1033,6 +1043,7 @@ class DialogoConfiguracoes(QDialog):
         self.label_idioma.setText(DICIONARIO_IDIOMAS["lbl_idioma"][estado.idioma_atual])
         self.label_tema.setText(DICIONARIO_IDIOMAS["lbl_tema"][estado.idioma_atual])
         self.label_animacoes.setText(DICIONARIO_IDIOMAS["lbl_desativar_animacoes"][estado.idioma_atual])
+        self.switch_animacoes.setAccessibleName(DICIONARIO_IDIOMAS["lbl_desativar_animacoes"][estado.idioma_atual])
         self.switch_animacoes.update()
         self.botao_limpar.setText("  " + DICIONARIO_IDIOMAS["btn_limpar_processos"][estado.idioma_atual])
         self.botao_salvar.setText(DICIONARIO_IDIOMAS["btn_salvar_config"][estado.idioma_atual])

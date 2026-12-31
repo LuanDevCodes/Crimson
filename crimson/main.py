@@ -29,6 +29,16 @@ def main():
     if sys.platform.startswith("linux"):
         os.environ.setdefault("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")
 
+    # O executável do Linux (PyInstaller) manda todo programa usar as bibliotecas embutidas nele, até os programas do sistema
+    # abertos pelo Crimson. No KDE isso impedia o navegador de abrir ao clicar nos links. Aqui volta ao valor original
+    if sys.platform.startswith("linux") and hasattr(sys, "_MEIPASS"):
+        original = os.environ.get("LD_LIBRARY_PATH_ORIG")
+        
+        if original:
+            os.environ["LD_LIBRARY_PATH"] = original
+        else:
+            os.environ.pop("LD_LIBRARY_PATH", None)
+
     app = QApplication(sys.argv)
     app.setApplicationName("Crimson")
     app.setDesktopFileName("io.github.luandevcodes.Crimson")
